@@ -89,6 +89,7 @@ household:
     - id: retirement-401k
       name: retirement_401k
       value: 310000
+      value_as_of: 2026-08-01
       tier: age_restricted
       liquidity_class: restricted
       retirement_eligible: true
@@ -1848,3 +1849,16 @@ india_tax_return:
   advance_tax_paid_inr: 0
   self_assessment_tax_paid_inr: 0
   brought_forward_losses: { house_property_inr: 0, stcl_inr: 0, ltcl_inr: 0 }
+
+# Broker snapshots, checked before they touch the balance sheet.
+# Read by `broker-import`. The snapshot holds the ACCEPT, REVIEW, REFUSE and
+# UNMAPPED cases; the 529 mapping below is the MISSING case (mapped, but in no
+# snapshot).
+broker_import:
+  snapshot_files:
+    - tests/fixtures/broker/2026-08-28-meridian.yml
+  account_map:
+    - { broker: Meridian Brokerage, account_ref: "4401", balance_sheet_id: retirement-401k }
+    - { broker: Meridian Brokerage, account_ref: "7720", balance_sheet_id: taxable-brokerage }
+    - { broker: Meridian Brokerage, account_ref: "3315", balance_sheet_id: cash-main }
+    - { broker: Meridian Brokerage, account_ref: "5150", balance_sheet_id: education-529 }

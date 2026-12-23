@@ -81,6 +81,7 @@ the home-offer research workflow can query public property sources when invoked.
 | `cost-segregation-screen` | Whether a study is worth commissioning, and whether the deduction is usable at all |
 | `conflict-check` | Cross-cutting: where two skills' recommendations pull the same dollar in opposite directions |
 | `document-intake` | Onboarding: which fields are still unset, what each one unblocks, and which document answers it |
+| `broker-import` | Onboarding: live broker balances (saved from a read-only connection) checked against the balance sheet — accept, review or refuse per account, plus a paste-ready patch |
 | `reference-data-refresh` | Maintenance: annual statutory readiness plus provenance for private tax-year assumptions |
 | `household-review` | Cross-cutting: every skill's verdict re-read in-process, ranked — expiring findings, uncovered losses, priced drags, then optimizations |
 | `financial-history-review` | Cross-cutting: immutable observed snapshots, historical skill results, comparable metric changes, finding transitions, and methodology attribution |

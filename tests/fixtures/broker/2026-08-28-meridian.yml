@@ -1,0 +1,52 @@
+# Synthetic broker snapshot for the Rivera example household. Fictional broker,
+# fictional accounts, fictional values. Shape documented in SCHEMA.md
+# `broker_import`. An agent writes a file like this from a read-only broker
+# connection; `broker-import` checks it before anything reaches the facts file.
+broker_snapshot:
+  schema_version: 1
+  broker: Meridian Brokerage
+  source: mcp
+  retrieved_at: 2026-08-29
+  as_of: 2026-08-28
+  currency: USD
+  accounts:
+    # ACCEPT CASE — reconciles, wrapper matches, newer than the recorded value,
+    # +2.7% move. The row already uses `holdings`, so the patch refreshes them.
+    - account_ref: "4401"
+      account_type: tax_deferred
+      cash: 400
+      total_value: 318400
+      positions:
+        - { ticker: FSKAX, market_value: 205000, cost_basis: null, asset_class: us_equity }
+        - { ticker: FTIHX, market_value: 52000,  cost_basis: null, asset_class: intl_equity }
+        - { ticker: FXNAX, market_value: 61000,  cost_basis: null, asset_class: bond }
+
+    # REVIEW CASE — reconciles net of margin (52,900 gross - 4,321 margin =
+    # 48,579 reported), but the gross value moves +17.6% (above the 10% line),
+    # the row has no value_as_of, carries tax_lots this skill does not update,
+    # and one position has no asset class.
+    - account_ref: "7720"
+      account_type: taxable
+      cash: 1000
+      margin_debt: 4321
+      total_value: 48579
+      positions:
+        - { ticker: XOM,  market_value: 18100, cost_basis: 11273, asset_class: us_equity }
+        - { ticker: PFE,  market_value: 10200, cost_basis: 13711, asset_class: us_equity }
+        - { ticker: KO,   market_value: 17600, cost_basis: 14889, asset_class: us_equity }
+        - { ticker: VXUS, market_value: 6000,  cost_basis: 6000 }
+
+    # REFUSE CASE — positions plus cash are 2,000 short of the reported total:
+    # the reading was paged or truncated.
+    - account_ref: "3315"
+      account_type: taxable
+      cash: 39000
+      total_value: 41000
+      positions: []
+
+    # UNMAPPED CASE — money the facts file does not know about.
+    - account_ref: "9902"
+      account_type: taxable
+      cash: 12500
+      total_value: 12500
+      positions: []

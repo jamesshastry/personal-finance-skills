@@ -61,7 +61,7 @@ answer.
 | 5 · Cash & debt | `emergency-fund-sizing` · `cash-yield-review` · `debt-payoff-priority` | ✅ shipped |
 | 5a · Maintenance | `reference-data-refresh` | ✅ shipped |
 | 5b · Maintenance *(cross-cutting)* | `conflict-check` | ✅ shipped |
-| 5c · Onboarding *(cross-cutting)* | `document-intake` | ✅ shipped |
+| 5c · Onboarding *(cross-cutting)* | `document-intake` · `broker-import` | ✅ shipped |
 | 5d · Review *(cross-cutting)* | `household-review` | ✅ shipped |
 | 5e · History *(cross-cutting)* | `financial-history-review` | ✅ shipped |
 | 5f · Scenario planning *(cross-cutting)* | `financial-scenario-planner` · `job-loss-stress-test` · `windfall-deployment-planner` | ✅ shipped |
@@ -88,7 +88,7 @@ Clusters ship whole. A cluster is done when every skill in it runs, its schema e
 documented, its tests pass, and it has been validated against real data at least once.
 
 **All eighteen clusters are shipped, plus the cross-cutting skills** (`conflict-check`,
-`document-intake`, `household-review`, `financial-history-review`,
+`document-intake`, `broker-import`, `household-review`, `financial-history-review`,
 `financial-scenario-planner`, `job-loss-stress-test`,
 `windfall-deployment-planner`, `tax-planning`,
 `citizenship-status-review`) **and maintenance.**

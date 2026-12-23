@@ -2989,6 +2989,17 @@ def _financial_history_review(data: dict) -> Outcome:
     )
 
 
+def _broker_import(data: dict) -> Outcome:
+    # Adapters never read the filesystem, and the verdicts live in the
+    # snapshot files. Report what is configured and point at the skill.
+    files = F._dig(data, "broker_import.snapshot_files") or []
+    return ok(
+        "broker-import",
+        f"{len(files)} broker snapshot file(s) configured; run explicitly to "
+        "check them before updating balances",
+    )
+
+
 def _tax_planning(data: dict) -> Outcome:
     skill = "tax-planning"
     plan = _taxplan.plan_from_facts(data)
@@ -3076,6 +3087,7 @@ ADAPTERS: dict[str, Callable[[dict], Outcome]] = {
     "foreign-presence-tests": _foreign_presence_tests,
     "foreign-reporting-audit": _foreign_reporting_audit,
     "financial-history-review": _financial_history_review,
+    "broker-import": _broker_import,
     "financial-scenario-planner": _financial_scenario_planner,
     "geo-arbitrage-model": _geo_arbitrage_model,
     "home-offer-strategy": _home_offer_strategy,

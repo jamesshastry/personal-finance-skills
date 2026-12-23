@@ -2072,6 +2072,37 @@ version of the mistake happens.
 
 ---
 
+## `broker_import` — required by `broker-import`
+
+```yaml
+broker_import:
+  #: Snapshot files an agent saved from a read-only broker connection. Keep
+  #: them in a private folder such as inputs/investments/. Newest reading per
+  #: account wins; two same-day readings that disagree are refused.
+  snapshot_files:
+    - inputs/investments/2026-08-28-meridian.yml
+  #: Which broker account belongs to which balance-sheet row. `account_ref` is
+  #: the last four characters only; `broker` must match the snapshot's name
+  #: (case is ignored); `balance_sheet_id` is the row's `id`, or its `name`
+  #: when the row has no `id`.
+  account_map:
+    - { broker: Meridian Brokerage, account_ref: "4401", balance_sheet_id: retirement-401k }
+```
+
+The snapshot file format is documented in `skills/broker-import/SKILL.md`
+and carries its own `schema_version`.
+
+**`value_as_of` on a balance-sheet row** is the date its `value` was last read.
+A row's general `as_of` is used when `value_as_of` is absent. `broker-import`
+refuses a snapshot older than that date, and sends an undated row to review,
+because a reading cannot be shown to be newer than an undated one. The
+accepted patch writes the date back under the key the row already uses.
+
+The proposed `value` is **gross** — cash plus positions — with any margin
+proposed separately as `margin_debt`, matching the example `brokerage` row.
+
+---
+
 ## `healthcare` — required by cluster 16
 
 ```yaml

@@ -1,6 +1,6 @@
 # Household review
 
-**138 action(s)** from 69 skill(s) that run · 10 clean · 0 blocked on missing inputs.
+**138 action(s)** from 70 skill(s) that run · 11 clean · 0 blocked on missing inputs.
 
 ## 1. Things that expire
 
@@ -263,6 +263,7 @@
 
 ## Checked, nothing to do
 
+- `broker-import` — 1 broker snapshot file(s) configured; run explicitly to check them before updating balances
 - `ca-tax-return` — No California resident return: tax_return.state is 'TX'
 - `cost-segregation-screen` — No property clears the benefit-to-fee bar for a study at the conservative end of the range
 - `feie-vs-ftc` — No recommendation between the exclusion and the credit on the arithmetic
