@@ -14,7 +14,7 @@ remain offline.
 ## 1. Get it
 
 ```bash
-git clone <this-repo> pf-skills && cd pf-skills
+git clone <this-repo> personal-finance-skills && cd personal-finance-skills
 ```
 
 You need [`uv`](https://docs.astral.sh/uv/) and Python 3.10+. Every skill
@@ -249,7 +249,7 @@ it came from, with nothing marking it as uncertain.
 To install them as agent skills:
 
 ```bash
-ln -s "$PWD/skills" ~/.claude/skills/pf-skills
+ln -s "$PWD/skills" ~/.claude/skills/personal-finance-skills
 ```
 
 ---

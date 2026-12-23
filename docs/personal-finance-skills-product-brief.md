@@ -1,14 +1,14 @@
-# pf-skills Product Brief
+# personal-finance-skills Product Brief
 
 ## Overview
 
-pf-skills is a local-first library of agent skills for personal-finance decisions — insurance
+personal-finance-skills is a local-first library of agent skills for personal-finance decisions — insurance
 adequacy, tax-advantaged space, retirement drawdown, cross-border filing, estate documents,
 real-estate underwriting. Each skill is a procedure plus a set of named thresholds. It reads a
 YAML file the user owns, runs tested arithmetic from a small Python library, and prints a
 markdown report to stdout.
 
-There is no pf-skills server or account, and deterministic runners make no network calls. The
+There is no personal-finance-skills server or account, and deterministic runners make no network calls. The
 optional `home-offer-strategy` research stage uses the invoking agent's web access to query public
 property sources without uploading the facts file or local documents. The repository is public;
 the numbers never are. Sixty-seven skill directories sit under `skills/`, backed by forty-eight modules under
@@ -275,7 +275,7 @@ covering insurance, and the disclaimer footer may not be carrying the weight alo
 
 Explicitly out of scope and staying there: budgeting and expense tracking, rate shopping,
 investment selection, crypto, anything needing live market data, and anything needing lot-level
-positions. The seam with a portfolio tool is deliberate — pf-skills answers "should I, and how
+positions. The seam with a portfolio tool is deliberate — personal-finance-skills answers "should I, and how
 much"; a portfolio system answers "which lots, and when."
 
 ## My Role
@@ -296,7 +296,7 @@ erosion, because a boundary that gives way under repeated asking is not a bounda
 
 ## Portfolio Summary
 
-pf-skills is a local-first library of 67 agent skills for household financial decisions, built on
+personal-finance-skills is a local-first library of 67 agent skills for household financial decisions, built on
 48 Python modules with more than 3,000 passing tests and zero network dependencies. Its organising
 idea is that skills hold procedures and thresholds while the user's own gitignored file holds
 values — which is what allows the reasoning to be public and reviewable while the data never

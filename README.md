@@ -1,4 +1,4 @@
-# pf-skills
+# personal-finance-skills
 
 Local-first agent skills for evaluating and optimizing personal finance — insurance, liability,
 and risk. Deterministic calculations run on your machine against your own data;
@@ -127,7 +127,7 @@ Setup, manual-dispatch, failure-resolution, and privacy details are in the
 
 The first question anyone should ask of a personal-finance tool, answered plainly:
 
-- **There is no pf-skills server.** No account, sign-up, or background upload;
+- **There is no personal-finance-skills server.** No account, sign-up, or background upload;
   every deterministic runner is offline.
 - **Your figures live in `inputs/facts.yml`**, gitignored, on your disk.
 - **Historical snapshots live in `history/`**, also gitignored; they are retained

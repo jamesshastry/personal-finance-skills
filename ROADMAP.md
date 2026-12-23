@@ -7,7 +7,7 @@ same failure mode as a figure restated in prose: it drifts, and nobody can check
 
 ---
 
-## What pf-skills is
+## What personal-finance-skills is
 
 **Skills that help a household make a decision it could get wrong.** Each one encodes a
 procedure and a set of thresholds; the figures live in the user's own `facts.yml`.
@@ -28,7 +28,7 @@ in both directions — in the skills *and* in the hand analysis they were checke
 
 ---
 
-## What pf-skills is not
+## What personal-finance-skills is not
 
 **Not a portfolio tool.** Anything needing lot-level positions, market data, or order
 execution is out of scope. Tax-loss harvesting, wash-sale calendars, factor exposure, and
@@ -36,7 +36,7 @@ tax-lot accounting all belong to a portfolio system, and implementing them here 
 two codebases with two sets of thresholds for the same rule. That is precisely the drift this
 project is organised to prevent.
 
-The seam: **pf-skills answers "should I, and how much." A portfolio tool answers "which lots,
+The seam: **personal-finance-skills answers "should I, and how much." A portfolio tool answers "which lots,
 and when."**
 
 **Not budgeting or expense tracking.** Commodity, well served, and not a decision.
@@ -245,7 +245,7 @@ projects forty years and reports a single number is a confidence trick; this clu
 real-versus-nominal machinery and scenario handling in place first.
 
 **Prior art.** Mature open-source tools already do Roth conversion sequencing, RMD optimisation,
-withdrawal ordering, and Monte Carlo. The open question is whether pf-skills should **wrap one
+withdrawal ordering, and Monte Carlo. The open question is whether personal-finance-skills should **wrap one
 rather than reimplement it** — reimplementation is a lot of surface area for a well-solved
 problem. Resolve that before writing a line.
 
@@ -719,7 +719,7 @@ household. This one has no household-shaped input at all.
 
 It is a **separate product** — different audience, different name, different disclaimer regime,
 and a licensed professional in the loop by design rather than as a footer. It should not be
-`npx skills add pf-skills`. Say so and I will build it there; I will not fold it into a
+`npx skills add personal-finance-skills`. Say so and I will build it there; I will not fold it into a
 household finance library.
 
 ---

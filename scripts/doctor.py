@@ -177,7 +177,7 @@ def main() -> int:
     facts()
     coverage()
 
-    print("\npf-skills doctor\n" + "─" * 60)
+    print("\npersonal-finance-skills doctor\n" + "─" * 60)
     for status, name, detail in _results:
         print(f"[{status}] {name:<24} {detail}")
     fails = sum(1 for s, _, _ in _results if s == FAIL)

@@ -216,7 +216,7 @@ def main() -> int:
     ap.add_argument(
         "--source-root", type=Path, default=None,
         help=("repository containing categorized inputs (default: inferred "
-              "from --facts, otherwise the pf-skills repository)"),
+              "from --facts, otherwise the personal-finance-skills repository)"),
     )
     a = ap.parse_args()
     facts, path = load_facts(a.facts)
