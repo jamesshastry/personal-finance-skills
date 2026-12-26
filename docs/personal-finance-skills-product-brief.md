@@ -4,17 +4,18 @@
 
 personal-finance-skills is a local-first library of agent skills for personal-finance decisions — insurance
 adequacy, tax-advantaged space, retirement drawdown, cross-border filing, estate documents,
-real-estate underwriting. Each skill is a procedure plus a set of named thresholds. It reads a
+real-estate underwriting, and return-preparation workpapers. Each skill is a procedure plus a set of named thresholds. It reads a
 YAML file the user owns, runs tested arithmetic from a small Python library, and prints a
 markdown report to stdout.
 
 There is no personal-finance-skills server or account, and deterministic runners make no network calls. The
 optional `home-offer-strategy` research stage uses the invoking agent's web access to query public
-property sources without uploading the facts file or local documents. The repository is public;
-the numbers never are. Sixty-seven skill directories sit under `skills/`, backed by forty-eight modules under
-`lib/pf/` and more than 3,000 passing tests. The work was built as eighteen thematic clusters plus several
-cross-cutting ones, landed over thirty-four commits — roughly one per cluster or piece of
-shared infrastructure.
+property sources without uploading the facts file or local documents; `broker-import` reads a
+snapshot an agent has already saved and never contacts a broker itself. The repository is public;
+the numbers never are. Seventy-three skill directories sit under `skills/`, backed by fifty-four
+modules under `lib/pf/` and nearly 4,000 passing tests. The work was built as eighteen thematic
+clusters, several cross-cutting ones, and a later tax-return-preparation cluster, landed over
+fifty-six commits — roughly one per cluster or piece of shared infrastructure.
 
 It has no external users. Every design decision so far has been validated against synthetic
 fixtures and one privately held real-data set.
@@ -105,7 +106,7 @@ meaningless. `document-intake` instead ranks unset fields by how many skills eac
 **A conflict registry that catches contradictions between skills.** Each skill is individually
 correct, and some of them give the same household opposite instructions. `conflict-check` reads a
 declared registry in `lib/pf/conflicts.py` rather than having skills cross-import each other,
-because a full dependency graph between fifty-plus skills is not reasonable to reason about. The
+because a full dependency graph between seventy-odd skills is not reasonable to reason about. The
 canonical case: filling low tax brackets with Roth conversions raises the MAGI that ACA premium
 subsidies taper against, and IRMAA looks back two years on top of that. For a household retiring
 before 65, those are the same years, and nothing in either single report would tell you.
@@ -153,8 +154,9 @@ the general planner and focused job-loss and windfall skills are views over that
 Reference data is segregated from reasoning. `limits.py`, `jurisdiction.py` and the country and
 statutory tables in `crossborder.py`, `healthcare.py`, `expat.py` and others register themselves
 with `lib/pf/provenance.py`, which knows when each was last checked and can emit a verification
-checklist generated from the tables rather than hand-written — currently 201 asserted values
-across 21 tables.
+checklist generated from the tables rather than hand-written — currently 453 asserted values
+across 29 tables, up from 201 across 21 before the return-preparation and student-aid tables
+landed.
 
 Testing runs in two layers. Unit tests cover each branch, threshold boundary and refusal path.
 Above them, `tests/skill_harness.py` discovers every skill and a generated suite asserts the
@@ -164,7 +166,7 @@ declares dependencies inline, every required path resolves in the example fixtur
 listed in `README.md` and `ROADMAP.md`, output is deterministic against a golden fixture, a
 missing field stops without a traceback, and nothing goes to stderr on success. Two skills —
 `document-intake` and `reference-data-refresh` — take no `--facts` and are excluded from the
-household-skill checks by name, with the reason recorded in the harness. The other sixty-five
+household-skill checks by name, with the reason recorded in the harness. The other seventy-one
 each have a golden fixture. A generated suite also asserts that every household skill has an
 adapter in `household-review` (below), which is the mechanism that keeps whole-library
 coverage whole as skills are added.
@@ -207,7 +209,7 @@ uncertainty, no hedging where the arithmetic is clear.
 
 ## Current Capabilities
 
-Sixty-seven skills run today. Sixty-five read a facts file and cover property and casualty,
+Seventy-three skills run today. Seventy-one read a facts file and cover property and casualty,
 income protection, beneficiaries and estate, tax-advantaged space, cash and debt, concentration,
 retirement adequacy, housing, education, cross-border planning, expat tax filing, offshore assets
 and pensions, owner-operator business entities, portfolio policy, charitable giving, healthcare
@@ -222,12 +224,41 @@ affordability result. The cross-cutting
 `financial-history-review` compares immutable snapshots without mixing clocks or methodologies;
 `financial-scenario-planner`, `job-loss-stress-test` and `windfall-deployment-planner` share one
 deterministic monthly engine.
+
+**Return-preparation workpapers.** Four skills turn the facts file into workpapers, not filings:
+`federal-tax-return` (Form 1040 with Schedules 1–3, B, D and SE, 8606 pro-rata, K-1s, QBI, AMT,
+NIIT, Form 1116 foreign-income routing, and §6654 safe-harbor estimates for next year);
+`ca-tax-return` (Form 540 from federal AGI via Schedule CA, credits applied in statutory order,
+the Behavioral Health Services Tax, and 540-ES and LLC fee dates); `india-tax-return` (residential
+status, old versus new regime, s.87A marginal relief, loss set-off, and a U.S. hand-off block);
+and `llc-tax-return` (disregarded, partnership and S-corp LLCs, K-1 basis tracking, 1099-NEC
+exposure, and hand-offs to the federal return). Each went through an independent adversarial
+review. Where a primary source contradicted the reviewer, the original stayed and the disagreement
+was recorded as a finding. Itemized deductions now sit in the shared cash-flow model: the SALT
+cap with its phase-down, the medical AGI floor, and the 2026 changes from P.L. 119-21 (a 0.5% AGI
+floor on charitable gifts, a deduction for non-itemizers, and the 2/37 limitation). Mortgage
+interest supplied without a balance is refused.
+
+**Student aid.** `student-aid-index` computes the FAFSA Simplification SAI from the 2026–27
+Federal Register tables and answers the question that drives the decision: whether income alone
+already exceeds cost of attendance, in which case moving assets creates no need. 529s count as
+parent assets whoever owns them, and education accounts link to balance-sheet rows so each is
+counted once. If an income year is wrong or a link is ambiguous, the report stops.
+
+**Broker reconciliation.** `broker-import` checks a read-only broker snapshot (for example, one
+saved from an MCP connection) against the balance sheet. It returns accept, review or refuse for
+each row, with a paste-ready patch for accepted rows, and never edits the facts file. It refuses
+when an account does not reconcile, the wrapper differs, the snapshot is older than the row, or
+only some of a row's accounts are present. This is the propose-then-confirm loop from
+`document-intake`, extended to live account data without giving the agent write access to facts.
+
 Two run without a facts file: `document-intake`, which builds the onboarding worklist from the
 categorized input directories and legacy `documents/` drop zone, and
 `reference-data-refresh`, which reports on the staleness of the
 repository's own tables, generates the verification checklist, and audits
 year/source metadata for active assumptions in an explicitly supplied local
-facts file without printing their values. A read-only weekly GitHub workflow
+facts file without printing their values, including advisory **schema drift**: fields a private
+facts file holds that the public schema does not yet express. A read-only weekly GitHub workflow
 runs the strict tracked-data check; it selects next year in November and
 December but never receives ignored household data or changes the repository.
 
@@ -241,10 +272,10 @@ each skill's declared inputs from one copy.
 
 Supporting all of it: the schema contract in `SCHEMA.md`, a fictional example household (the
 Riveras, Austin TX) as the committed fixture, four setup, history and safety scripts, gitleaks
-plus a local pre-commit hook, and more than 3,000 passing tests.
+plus a local pre-commit hook, and 3,975 passing tests.
 
 `REVIEW.md` is the standing inventory of what is wrong, and it is worth reading as part of the
-capability statement rather than against it. The 201 asserted reference values are generated,
+capability statement rather than against it. The 453 asserted reference values are generated,
 cited and checkable — but not yet verified by a human, so every figure derived from them is
 provisional. Clusters 10 and onward shipped without a real-data validation case, because the
 validation set does not exercise foreign earned income, business ownership or investment
@@ -255,23 +286,21 @@ by a second household.
 
 **Verify the reference tables.** Work the generated checklist and set `verified_on`. This is the
 one open finding that writing code cannot close, and it gates the credibility of every dollar
-figure in the tax-heavy clusters.
+figure in the tax-heavy clusters. The return-preparation cluster more than doubled the checklist,
+so this matters more now than it did.
 
 **Get it in front of a second household.** The cheapest available information is one other
 person running a skill and saying what was confusing. Report length, markdown-to-stdout, and
 hand-maintained YAML all currently feel settled and are simply untested.
 
-**Detect a private facts file drifting ahead of the public schema.** Two shipped defects were
-found by a household doing the analysis by hand and the skill being unable to express it. A check
-that reads a facts file and reports fields no skill consumes would have caught them in one run.
-
 **Decide whether `SCHEMA.md` needs a v2 or a modular split.** It is approaching the point where a
 new user cannot read it in one sitting, which defeats its purpose as the contract someone fills
 in.
 
-**Re-examine the "not advice" framing at this size.** Fifty-plus skills covering tax elections,
-entity structure, Medicare timing and portfolio allocation reads differently from twenty-five
-covering insurance, and the disclaimer footer may not be carrying the weight alone.
+**Re-examine the "not advice" framing at this size.** Seventy-plus skills covering tax elections,
+entity structure, Medicare timing, portfolio allocation and now line-by-line return workpapers
+read differently from twenty-five covering insurance. The disclaimer footer may not be carrying
+the weight alone, and a workpaper that looks like a Form 1040 is the clearest case.
 
 Explicitly out of scope and staying there: budgeting and expense tracking, rate shopping,
 investment selection, crypto, anything needing live market data, and anything needing lot-level
@@ -296,8 +325,9 @@ erosion, because a boundary that gives way under repeated asking is not a bounda
 
 ## Portfolio Summary
 
-personal-finance-skills is a local-first library of 67 agent skills for household financial decisions, built on
-48 Python modules with more than 3,000 passing tests and zero network dependencies. Its organising
+personal-finance-skills is a local-first library of 73 agent skills for household financial decisions and
+return-preparation workpapers, built on 54 Python modules with nearly 4,000 passing tests and zero network
+dependencies in its deterministic runners. Its organising
 idea is that skills hold procedures and thresholds while the user's own gitignored file holds
 values — which is what allows the reasoning to be public and reviewable while the data never
 leaves the machine. The engineering interest is in what the system refuses to do: it stops and
@@ -308,4 +338,4 @@ standing adversarial review says so in the first paragraph.
 
 ---
 Created: 2026-09-15
-Last updated: 2026-09-19
+Last updated: 2026-12-25
