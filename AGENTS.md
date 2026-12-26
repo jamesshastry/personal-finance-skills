@@ -17,7 +17,8 @@ private facts file, runs tested math, and prints a Markdown report. Read `README
 ## Rules
 
 - **Never commit private data.** Real files in `inputs/`, `outputs/`, `history/`, `prompts/`,
-  and `documents/` stay local. Only the example file and empty folder markers are committed.
+  and `documents/` stay local. Only the example file, README files, and folder markers are
+  committed.
   Do not use `git add -f` to get around this.
 - **Never put real numbers in code, tests, or docs.** Use the made-up example household in
   `inputs/facts.example.yml`.
