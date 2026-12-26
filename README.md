@@ -304,6 +304,17 @@ professional.
 
 ---
 
+## Support this project
+
+personal-finance-skills is free and MIT-licensed. If you open a
+[Frec](https://frec.com/referral/JSIUMELI) account through this referral link, the maintainer
+may receive a referral bonus, and you may too, depending on Frec's current terms.
+
+**Disclosure:** this is a paid referral. No skill here recommends Frec or any other provider,
+and the analysis is the same whether or not you use the link.
+
+---
+
 ## License
 
 MIT

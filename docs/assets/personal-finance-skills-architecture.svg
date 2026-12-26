@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 1100" width="800" height="1100" role="img" aria-labelledby="t d">
+  <title id="t">personal-finance-skills architecture</title>
+  <desc id="d">Your computer is the private area. Inside it, the AI agent suggests values, you confirm them into private files, and a skill run checks required fields, runs tested math and reads cited tables before printing a report. Outside it, a broker snapshot and public property sites can feed the agent. Only code is pushed to the public GitHub repo, where commit hooks block private files. The public repo and the weekly GitHub check cannot see your private files.</desc>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#37474F"/>
+    </marker>
+    <style>
+      text { font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #212121; }
+      .h { font-size: 28px; font-weight: 700; }
+      .t { font-size: 23px; font-weight: 700; }
+      .s { font-size: 19px; fill: #424242; }
+      .l { font-size: 18px; fill: #37474F; font-style: italic; }
+      .box { fill: #FFFFFF; stroke: #37474F; stroke-width: 2; }
+      .out { fill: #FAFAFA; stroke: #9E9E9E; stroke-width: 2; stroke-dasharray: 8 6; }
+      .ln { stroke: #37474F; stroke-width: 2.5; fill: none; marker-end: url(#a); }
+    </style>
+  </defs>
+
+  <rect width="800" height="1100" fill="#FFFFFF"/>
+  <text class="h" x="400" y="38" text-anchor="middle">How personal-finance-skills fits together</text>
+
+  <!-- Outside sources -->
+  <rect class="out" x="40" y="60" width="320" height="90" rx="10"/>
+  <text class="t" x="200" y="98" text-anchor="middle">Broker account</text>
+  <text class="s" x="200" y="126" text-anchor="middle">read-only snapshot</text>
+
+  <rect class="out" x="440" y="60" width="320" height="90" rx="10"/>
+  <text class="t" x="600" y="98" text-anchor="middle">Property websites</text>
+  <text class="s" x="600" y="126" text-anchor="middle">public sales data</text>
+
+  <!-- Private zone -->
+  <rect x="20" y="190" width="760" height="640" rx="18" fill="#EFF7EF" stroke="#2E7D32" stroke-width="3"/>
+  <text class="t" x="760" y="225" text-anchor="end" fill="#1B5E20" style="fill:#1B5E20">Your computer (private)</text>
+  <text class="s" x="760" y="250" text-anchor="end">Skills make no network calls</text>
+
+  <rect class="box" x="50" y="270" width="300" height="100" rx="10"/>
+  <text class="t" x="200" y="312" text-anchor="middle">AI agent</text>
+  <text class="s" x="200" y="342" text-anchor="middle">reads files, runs skills</text>
+
+  <rect class="box" x="450" y="270" width="300" height="100" rx="10"/>
+  <text class="t" x="600" y="312" text-anchor="middle">You</text>
+  <text class="s" x="600" y="342" text-anchor="middle">confirm every value</text>
+
+  <rect class="box" x="50" y="430" width="240" height="110" rx="10"/>
+  <text class="t" x="170" y="476" text-anchor="middle">Report</text>
+  <text class="s" x="170" y="506" text-anchor="middle">Markdown on screen</text>
+
+  <rect class="box" x="450" y="430" width="300" height="130" rx="10"/>
+  <text class="t" x="600" y="470" text-anchor="middle">Private files</text>
+  <text class="s" x="600" y="500" text-anchor="middle">facts.yml, documents,</text>
+  <text class="s" x="600" y="526" text-anchor="middle">history, saved results</text>
+
+  <rect class="box" x="50" y="610" width="700" height="190" rx="12"/>
+  <text class="t" x="400" y="645" text-anchor="middle">Skill run (uv run)</text>
+  <rect x="65" y="665" width="200" height="110" rx="8" fill="#F3F6F8" stroke="#607D8B" stroke-width="1.5"/>
+  <text class="t" x="165" y="710" text-anchor="middle" style="font-size:21px">Check fields</text>
+  <text class="s" x="165" y="740" text-anchor="middle">stop if missing</text>
+  <rect x="300" y="665" width="200" height="110" rx="8" fill="#F3F6F8" stroke="#607D8B" stroke-width="1.5"/>
+  <text class="t" x="400" y="710" text-anchor="middle" style="font-size:21px">Tested math</text>
+  <text class="s" x="400" y="740" text-anchor="middle">Python library</text>
+  <rect x="535" y="665" width="200" height="110" rx="8" fill="#F3F6F8" stroke="#607D8B" stroke-width="1.5"/>
+  <text class="t" x="635" y="710" text-anchor="middle" style="font-size:21px">Cited tables</text>
+  <text class="s" x="635" y="740" text-anchor="middle">UNKNOWN if absent</text>
+
+  <!-- Public zone -->
+  <rect x="20" y="895" width="760" height="185" rx="18" fill="#F5F5F5" stroke="#9E9E9E" stroke-width="2" stroke-dasharray="10 7"/>
+  <rect class="box" x="50" y="930" width="320" height="100" rx="10"/>
+  <text class="t" x="210" y="972" text-anchor="middle">Public GitHub repo</text>
+  <text class="s" x="210" y="1002" text-anchor="middle">code, tests, sample data</text>
+  <rect class="box" x="430" y="930" width="320" height="100" rx="10"/>
+  <text class="t" x="590" y="972" text-anchor="middle">Weekly GitHub check</text>
+  <text class="s" x="590" y="1002" text-anchor="middle">public tables only</text>
+  <text x="400" y="1062" text-anchor="middle" style="font-size:20px;font-weight:700;fill:#B71C1C">Public: cannot see your private files</text>
+
+  <!-- Flows -->
+  <line class="ln" x1="200" y1="150" x2="200" y2="268"/>
+  <path class="ln" d="M600 150 V170 H300 V268"/>
+  <line class="ln" x1="350" y1="320" x2="448" y2="320"/>
+  <text class="l" x="400" y="308" text-anchor="middle">suggests</text>
+  <line class="ln" x1="600" y1="370" x2="600" y2="428"/>
+  <text class="l" x="612" y="405">confirms</text>
+  <line class="ln" x1="320" y1="370" x2="320" y2="608"/>
+  <text class="l" x="330" y="495">runs a skill</text>
+  <line class="ln" x1="600" y1="560" x2="600" y2="608"/>
+  <line class="ln" x1="170" y1="610" x2="170" y2="542"/>
+  <line class="ln" x1="170" y1="430" x2="170" y2="372"/>
+  <line class="ln" x1="265" y1="720" x2="298" y2="720"/>
+  <line class="ln" x1="500" y1="720" x2="533" y2="720"/>
+  <line class="ln" x1="200" y1="800" x2="200" y2="928"/>
+  <text class="l" x="215" y="858">git push: code only</text>
+  <text class="l" x="215" y="880">commit hooks block private files</text>
+  <line class="ln" x1="370" y1="980" x2="428" y2="980"/>
+</svg>
