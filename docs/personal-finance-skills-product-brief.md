@@ -2,340 +2,272 @@
 
 ## Overview
 
-personal-finance-skills is a local-first library of agent skills for personal-finance decisions — insurance
-adequacy, tax-advantaged space, retirement drawdown, cross-border filing, estate documents,
-real-estate underwriting, and return-preparation workpapers. Each skill is a procedure plus a set of named thresholds. It reads a
-YAML file the user owns, runs tested arithmetic from a small Python library, and prints a
-markdown report to stdout.
+personal-finance-skills is a set of skills for an AI coding agent. Each skill helps a household
+answer one money question. Is my insurance enough? Should I convert to a Roth this year? Do I
+need to report a foreign bank account? What will my tax return look like?
 
-There is no personal-finance-skills server or account, and deterministic runners make no network calls. The
-optional `home-offer-strategy` research stage uses the invoking agent's web access to query public
-property sources without uploading the facts file or local documents; `broker-import` reads a
-snapshot an agent has already saved and never contacts a broker itself. The repository is public;
-the numbers never are. Seventy-three skill directories sit under `skills/`, backed by fifty-four
-modules under `lib/pf/` and nearly 4,000 passing tests. The work was built as eighteen thematic
-clusters, several cross-cutting ones, and a later tax-return-preparation cluster, landed over
-fifty-six commits — roughly one per cluster or piece of shared infrastructure.
+Each skill does three things:
 
-It has no external users. Every design decision so far has been validated against synthetic
-fixtures and one privately held real-data set.
+1. It reads a data file that you own and keep private.
+2. It runs tested math from a small Python library.
+3. It prints a report in Markdown, which is plain text with simple formatting.
+
+There is no server and no account. The code is public. Your numbers stay on your computer.
+
+Today the project has 73 skills, 54 Python modules, and 3,975 passing tests. It has no outside
+users. It has been tested with made-up households and with one real household's data.
 
 ## Problem
 
-Household financial decisions fail in a specific way: the arithmetic is easy and the framing is
-hard. Whether an umbrella policy can attach above your auto limits, whether a Roth conversion in
-a given year raises the MAGI a premium subsidy tapers against, whether a foreign mutual fund is
-a PFIC — none of these need simulation. They need someone to ask the right question, apply a
-rule that is written down, and say out loud when the rule does not cover your case.
+Most household money decisions do not need hard math. They need the right question and a
+clear rule. For example:
 
-The existing options each fail a different way. Spreadsheets restate derived figures in prose
-until two copies of the same number disagree. Commercial tools want the data uploaded, which is
-exactly the data a household is least willing to hand over. General-purpose LLM chat will answer
-any of these questions confidently, including the ones where it has no basis — it will apply a
-California insurance rule to a Texas household, or quote last year's contribution limit, with
-the same tone it uses when it is right.
+- Can an umbrella policy start where your car insurance stops?
+- Will a Roth conversion raise your income enough to cut your health insurance subsidy?
+- Is a foreign mutual fund taxed under special U.S. rules?
 
-The failure that matters most is not being wrong. It is being confidently wrong about a number
-that then travels: a misread statement becomes a recorded fact, and three reports later it is a
-recommendation with nothing marking it as uncertain.
+The tools people use today fall short:
+
+- **Spreadsheets.** The same number gets typed in two places. Later the copies do not match.
+- **Paid apps.** They want you to upload your private data. Many people will not.
+- **AI chat.** It answers every question with the same confidence, even when it should not. It
+  may use the wrong state's rule or last year's limit.
+
+The worst problem is a wrong number that spreads. A misread statement becomes a "fact." Three
+reports later it becomes advice, and nothing marks it as unsure.
 
 ## Solution
 
-Skills hold procedures and thresholds. The user's `inputs/facts.yml` holds values. That single
-split is what makes the repository publishable — a skill is reviewable by anyone without
-exposing anyone — and it is also what makes the reasoning auditable, because every threshold is
-a module-level constant with a comment giving its reason rather than a number buried in prose.
+The project keeps rules and values apart.
 
-A skill declares the dotted field paths it needs. If one is missing, it stops and names the
-field rather than substituting a default. Arithmetic lives in `lib/pf/` with unit tests, never
-restated in the markdown. Statutory and jurisdictional data lives in cited tables keyed by year
-or state; anything outside the table returns `UNKNOWN` and the report says so.
+- **Skills hold the rules.** Each rule is a named number in the code, with a comment that says
+  why it has that value.
+- **Your facts file holds the values.** This file is `inputs/facts.yml`. Git ignores it, so it
+  is never committed.
 
-The whole thing is driven by `uv run`. Every runner carries PEP 723 inline script metadata
-declaring its dependencies, so there is no install step, no virtualenv, and no lockfile to keep
-current. `scripts/doctor.py` checks the environment, `scripts/init_facts.py` writes a skeleton
-of nulls, `scripts/history.py` owns explicit immutable snapshots, and
-`scripts/privacy_audit.py` scans the public working tree and full git history for values that
-should not have been committed.
+This split does two jobs. Anyone can read and check the skills without seeing anyone's data.
+And every rule lives in one place where you can find it and question it.
+
+Three habits follow:
+
+- A skill lists the fields it needs. If one is missing, the skill stops and names it.
+- All math lives in `lib/pf/` and has tests. Skill docs never repeat the math in words.
+- Tax limits and state rules live in tables with a source and a year. If a case is not in a
+  table, the answer is `UNKNOWN`, and the report says so.
 
 ## Target Users
 
-**A technically literate household running an AI coding agent locally.** The primary user reads
-Python, is comfortable hand-editing YAML, and wants the derivation rather than the conclusion.
-They have documents — policies, statements, returns — and no interest in uploading them.
+**A household that is good with computers.** They can read Python and edit YAML, a simple text
+format for data. They have their own policies, statements, and tax returns. They want to see how
+an answer was worked out, not just the answer.
 
-**The agent itself is the second user, and arguably the closer one.** Skill descriptions are
-written to be routed on: 120–1024 characters, each containing an explicit "Use when …" clause.
-The intended loop is that the household sorts source files into categorized private
-`inputs/` directories, the agent runs `document-intake`, reads the documents, *proposes*
-values, the human confirms them into the facts file, and then the agent runs the relevant skills
-and explains the output.
+**The AI agent.** The agent picks which skill to run. Each skill has a short description with a
+"Use when …" line so the agent can choose well. The usual loop is:
 
-**A contributor adding a skill** is a third audience. `CONTRIBUTING.md` documents the house style
-as four files per skill; a contract test suite enforces most of it mechanically.
+1. The household puts documents in private folders under `inputs/`.
+2. The agent runs `document-intake`, reads the documents, and suggests values.
+3. The person checks the values and adds them to the facts file.
+4. The agent runs skills and explains the reports.
+
+**A person adding a skill.** `CONTRIBUTING.md` explains how, and tests check most of it.
 
 ## Product Decisions
 
-**Refuse rather than guess.** A missing field produces a clean stop listing what is missing. A
-guessed number inside a recommendation is worse than a gap, because a gap is visible.
+**Stop instead of guess.** A missing field stops the skill and names the field. A guessed number
+inside advice is worse than a gap, because you can see a gap.
 
-**Null is not zero.** `null` means nobody looked. Treating it as zero yields a confident answer
-that is wrong in the direction of inaction — the report says "cannot be determined" instead.
-`scripts/init_facts.py` writes a skeleton of nulls rather than copying the example household for
-exactly this reason: a field you never reached still holds an invented figure, and nothing
-downstream can distinguish it from one you entered.
+**Empty does not mean zero.** `null` means nobody has looked yet. Treating it as zero gives a sure
+answer that is wrong, and it is usually wrong in the direction of doing nothing. For the same
+reason, `scripts/init_facts.py` writes a file of empty fields, not a copy of the example. No
+made-up number can hide in your file.
 
-**State the basis of every figure.** Real or nominal, gross or after-tax, Actual Cash Value or
-an instant cash offer. Mixing bases caused four separate defects here, so the schema requires the
-basis to be declared and a test enforces that every vehicle carries one.
+**Say what kind each number is.** Before or after tax? Today's dollars or future dollars? Mixing
+these caused four separate bugs. Now the schema asks for it, and a test checks it.
 
-**Import, never restate.** A figure computed in two places eventually disagrees with itself.
-Shared thresholds are imported across modules rather than redefined.
+**Work out each number in one place.** Shared rules are imported, not copied. A number worked out
+in two places will one day give two answers.
 
-**Cited jurisdiction tables that return UNKNOWN rather than reasoning by analogy.** A state is in
-`lib/pf/jurisdiction.py` only if the rule was checked against that state's insurance code, with a
-source and a `verified_on` date. An unsourced entry is worse than an absent one, because absence
-is visible. The same discipline covers statutory limits by year and country-level treatment of
-retirement accounts.
+**Use checked tables, and say `UNKNOWN` outside them.** A state is added only after its rule is
+checked against its own law, with a source and a date. A wrong entry is worse than a missing
+one, because you can see that an entry is missing.
 
-**Measure completeness in runnable skills, not fields filled.** The schema has several hundred
-fields and nobody fills all of them; a percentage against the schema is discouraging and
-meaningless. `document-intake` instead ranks unset fields by how many skills each one unblocks —
-`household.members` alone unblocks roughly thirty — so the ordering falls out of the data.
+**Rank missing fields by what they unlock.** The schema has hundreds of fields. A "percent done"
+score would only discourage people. `document-intake` ranks each empty field by how many skills
+it unlocks. `household.members` alone unlocks 42 of the 71 skills that read a facts file, so it
+comes first.
 
-**A conflict registry that catches contradictions between skills.** Each skill is individually
-correct, and some of them give the same household opposite instructions. `conflict-check` reads a
-declared registry in `lib/pf/conflicts.py` rather than having skills cross-import each other,
-because a full dependency graph between seventy-odd skills is not reasonable to reason about. The
-canonical case: filling low tax brackets with Roth conversions raises the MAGI that ACA premium
-subsidies taper against, and IRMAA looks back two years on top of that. For a household retiring
-before 65, those are the same years, and nothing in either single report would tell you.
+**Keep one list of conflicts.** Two skills can each be right and still clash. Roth conversions
+fill low tax brackets, but the extra income can cut a health insurance subsidy and raise Medicare
+costs two years later. For someone who retires before 65, those are the same years. A shared list
+in `lib/pf/conflicts.py` is easier to manage than seventy skills calling each other.
 
-**History is an explicit act, not a side effect.** A normal skill run never creates a snapshot.
-The history command records when facts were effective, when they were observed, and when an
-analysis was calculated as separate clocks. It refuses overwrite, keeps corrections as separate
-restatements, never forward-fills a missing value, and rejects comparisons whose currency, basis,
-scenario, entity or dimensions do not match.
+**Save history only when asked.** A normal run never saves a snapshot. Snapshots keep separate
+dates for when a fact was true, seen, and worked out. They are never overwritten. Snapshots with
+a different basis are never compared.
 
-**A scenario is not a fact.** The scenario engine applies typed events to a reconciled monthly
-cash-flow baseline, preserves intra-period failures even if the ending balance recovers, and
-emits projection-clock metrics through the same protocol as history. It is deterministic: no
-probability, inferred tax, market fetch, automatic liquidation, execution or write-back.
+**A "what if" is not a fact.** The scenario engine plays planned events on a monthly cash-flow
+base. It does not guess odds, fetch prices, sell assets, or change your facts file.
 
-**A test designed to go red.** `test_the_current_year_is_present_in_the_limits_table` fails when
-the calendar rolls past the last year `lib/pf/limits.py` covers. That is a maintenance signal,
-not a bug — a stale statutory limit gets quoted confidently and believed.
+**The agent only suggests.** `document-intake` and `broker-import` propose values. A person
+confirms every change. `broker-import` gives a ready-to-paste change but never writes it.
+
+**Keep retirement math simple and open.** Retirement checks show a 3×3 grid: three withdrawal
+rates by three return rates. One number from a hidden model would look more exact than any
+forty-year guess can be.
+
+**One test is meant to fail.** It fails when the calendar passes the last year in the tax limits
+table. That is a reminder to update the table. Without it, an old limit would be quoted as if it
+were current.
 
 ## Architecture
 
-Four files per skill:
+[![Architecture diagram. Your computer is the private area. Inside it, the AI agent suggests values, you confirm them into private files, and a skill run checks fields, runs tested math, and reads cited tables before printing a report. A broker snapshot and public property websites sit outside and can feed the agent. Only code is pushed to the public GitHub repo, where commit hooks block private files. The public repo and the weekly GitHub check cannot see private files.](assets/personal-finance-skills-architecture.svg)](assets/personal-finance-skills-architecture.svg)
+
+*Open the diagram at full size: [personal-finance-skills-architecture.svg](assets/personal-finance-skills-architecture.svg)*
+
+**Three areas.** The diagram shows three areas with clear borders.
+
+- **Your computer** is the private area. It holds your documents, the facts file, saved history,
+  and saved results. The skills run here and make no network calls.
+- **Outside sources** can feed the agent, but never the skills directly. The agent may save a
+  read-only broker snapshot. The `home-offer-strategy` research step may use the agent's web
+  access to look up public home sales. It does not upload your facts file or documents.
+- **The public GitHub repo** holds code, tests, and a made-up example household. A weekly GitHub
+  job checks the public tax tables. Neither can see your private files.
+
+**One skill run.** Every skill is four files:
 
 ```
-lib/pf/<module>.py        tested arithmetic and named thresholds
-skills/<name>/SKILL.md    frontmatter + how to read the report
-skills/<name>/run.py      thin renderer over cli.run()
-tests/test_<module>.py    unit tests on the module
+lib/pf/<module>.py        tested math and named rules
+skills/<name>/SKILL.md    description for the agent, and how to read the report
+skills/<name>/run.py      short script that calls the shared runner
+tests/test_<module>.py    tests for the math
 ```
 
-`lib/pf/facts.py` loads and validates the facts file against the schema version and resolves
-dotted paths. `lib/pf/cli.py` is the shared runner: parse `--facts`, load, check required paths,
-stop cleanly if any are missing, otherwise hand a `Writer` to the skill's `build()`. Adapted
-skills may attach structured metric observations to that writer, but they are serialized only
-when the caller supplies `--structured-output`. Modules return dataclasses with a `findings`
-list, never formatted report strings. No module reads the system clock — dates come from
-`meta.as_of` in the facts file, which is what makes output deterministic and golden-testable.
+You run a skill with `uv run`. Each script lists the packages it needs at the top of the file, so
+there is no install step. The shared runner, `lib/pf/cli.py`, loads the facts file and checks the
+schema version. If a required field is empty, it lists the field and exits with an error code.
+Otherwise it runs the skill. The math modules return data and findings, never finished text.
 
-`lib/pf/timeseries.py` defines immutable snapshot, metric, finding and restatement records plus
-the comparability rules for observed, analysis and projection clocks. `lib/pf/skill_metrics.py`
-adapts domain calculations without moving storage into the skills. `lib/pf/scenario.py` owns the
-typed event parser, deterministic same-month ordering and monthly cash/net-worth reconciliation;
-the general planner and focused job-loss and windfall skills are views over that one engine.
+No module reads the computer's clock. The date comes from `meta.as_of` in the facts file. So the
+same facts file always gives the same report, and tests can compare each report with a saved
+copy.
 
-Reference data is segregated from reasoning. `limits.py`, `jurisdiction.py` and the country and
-statutory tables in `crossborder.py`, `healthcare.py`, `expat.py` and others register themselves
-with `lib/pf/provenance.py`, which knows when each was last checked and can emit a verification
-checklist generated from the tables rather than hand-written — currently 453 asserted values
-across 29 tables, up from 201 across 21 before the return-preparation and student-aid tables
-landed.
+**Shared parts.** A few modules serve all skills:
 
-Testing runs in two layers. Unit tests cover each branch, threshold boundary and refusal path.
-Above them, `tests/skill_harness.py` discovers every skill and a generated suite asserts the
-contract: frontmatter `name` matches the directory, the description is long enough and says when
-to use it, declared `requires` matches the runner's `REQUIRED`, the runner uses `cli.run()` and
-declares dependencies inline, every required path resolves in the example fixture, the skill is
-listed in `README.md` and `ROADMAP.md`, output is deterministic against a golden fixture, a
-missing field stops without a traceback, and nothing goes to stderr on success. Two skills —
-`document-intake` and `reference-data-refresh` — take no `--facts` and are excluded from the
-household-skill checks by name, with the reason recorded in the harness. The other seventy-one
-each have a golden fixture. A generated suite also asserts that every household skill has an
-adapter in `household-review` (below), which is the mechanism that keeps whole-library
-coverage whole as skills are added.
+- `provenance.py` knows every reference table, when it was last checked, and its source. It makes
+  a checklist of all 453 values in 29 tables.
+- `review.py` runs every skill's check and builds one ranked list.
+- `conflicts.py` lists where skills give opposite advice.
+- `scenario.py` and `timeseries.py` run the "what if" and history features.
 
-Privacy is enforced structurally rather than by care. `.gitignore` excludes private facts and
-the contents of categorized `inputs/` directories, plus private content under `documents/`,
-`outputs/` and `history/`, while retaining only explicit repository scaffolds;
-a pre-commit hook runs gitleaks and a local hook that blocks private files
-staged from `inputs/`, `outputs/`, `history/`, or `prompts/`, because `git add -f` exists
-and a mistyped ignore rule fails silently. A contract test asserts the public
-example, directory scaffolds, and empty history marker are the only allowed
-files there.
+**Tests.** Unit tests cover each branch, rule edge, and refusal. Contract tests run over every
+skill. They check its description, its required fields, a clean stop on missing data, a match
+with a saved report, and its place in `household-review`. The full suite runs on the developer's
+computer. The weekly GitHub job runs only the reference-table tests.
+
+**Privacy.** Privacy is built into the setup, so it does not depend on people being careful.
+`.gitignore` keeps private files out of git. A commit hook runs gitleaks, a tool that finds
+secrets. A second hook blocks private files in `inputs/`, `outputs/`, `history/`, and `prompts/`.
+That matters because `git add -f` gets past `.gitignore`, and a typo in an ignore rule fails
+silently. `scripts/privacy_audit.py` scans the files and the full git history.
 
 ## Design System
 
-**There is no GUI.** No web app, no TUI, no charts. The product surface is a command line, a text
-file, and markdown on stdout — and the consistency work went there instead.
+There is no app, no screen, and no charts. You use a command line, a text file, and a report. So
+the report is the design system.
 
-The *report* is the design system. `cli.Writer` keeps Markdown narrow: `w("text")` appends a line
-and `w.table(header, rows)` writes a markdown table. Its separate `add_metrics()` channel holds
-structured observations without changing that report. Every report
-opens with a title, shows derivations as tables rather than asserting conclusions, names its
-weakest input explicitly, labels estimates as estimates and unverified figures as unverified,
-attaches dates to findings that expire, and closes with a disclaimer pointing at the module that
-holds its thresholds so a reader can go argue with the constant. Tests enforce the title, the
-disclaimer, the absence of unrendered placeholders, and determinism.
+Every report starts with a title and shows the math in tables. It names its weakest input. It
+marks estimates and unchecked numbers. It puts a date on any finding that will expire. It ends
+with a note that names the module holding its rules, so a reader can check them. Tests check the
+title, the closing note, the absence of leftover placeholders, and that the output is the same
+every time.
 
-The *refusal* is designed as carefully as the report: a missing-field stop names each field
-once, exits non-zero, and never produces a traceback. Behaviour tests cover the missing file, the
-wrong schema version and the incomplete file separately.
+A stop message gets the same care. It names each missing field once, exits with an error code,
+and never shows a crash trace.
 
-The *agent-facing interface* is the SKILL.md frontmatter: `name`, a routing description
-constrained to 120–1024 characters containing "Use when …", and a `requires` list of dotted paths
-that must match the runner. `SCHEMA.md` is the human-facing half of the same contract, and a
-coverage test asserts that every section in the example is documented and every documented
-section appears in the example.
-
-Prose style is specified in `CONTRIBUTING.md`: analytical, specific, willing to state
-uncertainty, no hedging where the arithmetic is clear.
+The agent reads the top of each `SKILL.md`: a name, a "Use when …" description, and the required
+fields. `SCHEMA.md` is the version for people.
 
 ## Current Capabilities
 
-Seventy-three skills run today. Seventy-one read a facts file and cover property and casualty,
-income protection, beneficiaries and estate, tax-advantaged space, cash and debt, concentration,
-retirement adequacy, housing, education, cross-border planning, expat tax filing, offshore assets
-and pensions, owner-operator business entities, portfolio policy, charitable giving, healthcare
-and aging, life transitions, and real-estate investing — plus a cross-cutting citizenship,
-immigration-status and domicile review, `conflict-check` over the registry of contradictions,
-and `household-review`, which re-runs every skill's check in-process and ranks the findings
-into one worklist: expiring items first, then uncovered losses, priced drags, and optimizations.
-`housing-affordability` adds reconciled current and conservative price ceilings, lender and
-cash-only constraints, closing liquidity and rent-first occupancy phases;
-`home-offer-strategy` evaluates supplied closed-sale evidence and bounds an offer by that
-affordability result. The cross-cutting
-`financial-history-review` compares immutable snapshots without mixing clocks or methodologies;
-`financial-scenario-planner`, `job-loss-stress-test` and `windfall-deployment-planner` share one
-deterministic monthly engine.
+73 skills run today. 71 read a facts file.
 
-**Return-preparation workpapers.** Four skills turn the facts file into workpapers, not filings:
-`federal-tax-return` (Form 1040 with Schedules 1–3, B, D and SE, 8606 pro-rata, K-1s, QBI, AMT,
-NIIT, Form 1116 foreign-income routing, and §6654 safe-harbor estimates for next year);
-`ca-tax-return` (Form 540 from federal AGI via Schedule CA, credits applied in statutory order,
-the Behavioral Health Services Tax, and 540-ES and LLC fee dates); `india-tax-return` (residential
-status, old versus new regime, s.87A marginal relief, loss set-off, and a U.S. hand-off block);
-and `llc-tax-return` (disregarded, partnership and S-corp LLCs, K-1 basis tracking, 1099-NEC
-exposure, and hand-offs to the federal return). Each went through an independent adversarial
-review. Where a primary source contradicted the reviewer, the original stayed and the disagreement
-was recorded as a finding. Itemized deductions now sit in the shared cash-flow model: the SALT
-cap with its phase-down, the medical AGI floor, and the 2026 changes from P.L. 119-21 (a 0.5% AGI
-floor on charitable gifts, a deduction for non-itemizers, and the 2/37 limitation). Mortgage
-interest supplied without a balance is refused.
+**Topics covered:** insurance (auto, home, renters, umbrella, life, disability, long-term care);
+estate (beneficiaries, wills and trusts, probate, digital accounts, survivor needs, a plan for
+family if something happens); tax-advantaged accounts (401(k) match, contribution room, HSA,
+Roth conversion); cash and debt; investing (asset mix, rebalancing, wash sales, employer stock,
+equity pay); retirement (readiness, withdrawal order, Social Security, Medicare); housing (rent
+or buy, mortgage, affordability, offer price, California disclosures); education and student
+aid; living abroad (residency tests, foreign income, pensions, funds, account reporting, health
+care); business owners; rental real estate; life changes (marriage, divorce, job loss,
+windfalls, charity); and planning (tax planning from history, "what if" scenarios, and snapshot
+reviews).
 
-**Student aid.** `student-aid-index` computes the FAFSA Simplification SAI from the 2026–27
-Federal Register tables and answers the question that drives the decision: whether income alone
-already exceeds cost of attendance, in which case moving assets creates no need. 529s count as
-parent assets whoever owns them, and education accounts link to balance-sheet rows so each is
-counted once. If an income year is wrong or a link is ambiguous, the report stops.
+**Tax return workpapers.** Four skills turn the facts file into workpapers. They are not filings.
+`federal-tax-return` covers Form 1040, its main schedules, K-1s, AMT, the foreign tax credit, and
+next year's estimated payments. `ca-tax-return` covers California Form 540 and payment dates.
+`india-tax-return` covers residency, old or new tax system, and a hand-off to the U.S. return.
+`llc-tax-return` covers LLCs taxed in different ways, K-1 basis, and California LLC fees. A
+separate reviewer checked each one for mistakes. When the reviewer disagreed with a primary
+source, the code followed the source and recorded the disagreement.
 
-**Broker reconciliation.** `broker-import` checks a read-only broker snapshot (for example, one
-saved from an MCP connection) against the balance sheet. It returns accept, review or refuse for
-each row, with a paste-ready patch for accepted rows, and never edits the facts file. It refuses
-when an account does not reconcile, the wrapper differs, the snapshot is older than the row, or
-only some of a row's accounts are present. This is the propose-then-confirm loop from
-`document-intake`, extended to live account data without giving the agent write access to facts.
+**Student aid.** `student-aid-index` works out the federal Student Aid Index from the 2026–27
+tables. It answers the key question: does income alone already cover the cost of college? If
+yes, moving assets will not create need.
 
-Two run without a facts file: `document-intake`, which builds the onboarding worklist from the
-categorized input directories and legacy `documents/` drop zone, and
-`reference-data-refresh`, which reports on the staleness of the
-repository's own tables, generates the verification checklist, and audits
-year/source metadata for active assumptions in an explicitly supplied local
-facts file without printing their values, including advisory **schema drift**: fields a private
-facts file holds that the public schema does not yet express. A read-only weekly GitHub workflow
-runs the strict tracked-data check; it selects next year in November and
-December but never receives ignored household data or changes the repository.
+**Broker check.** `broker-import` compares a saved, read-only broker snapshot with the balance
+sheet. For each row it says accept, review, or refuse. It refuses when an account does not
+match, the account type differs, the snapshot is older than the row, or only some of a row's
+accounts are present.
 
-Other additions since the original eighteen clusters include a `social_security` schema block that
-mirrors the SSA statement (retirement, disability, and survivor figures read, never computed;
-family maximum binds; `payable_abroad` stays nullable), which `survivor-needs` nets year by
-year out of the capital need while still reporting the un-netted total; insured-status
-branches for spouses with thin earnings records; and the shared `skill_requirements()`
-harvester in `lib/pf/intake.py` so the onboarding report and the whole-household review read
-each skill's declared inputs from one copy.
+**Whole-household view.** `household-review` runs every skill's check and makes one to-do list.
+Items that will expire come first. Next come losses you cannot insure later, then yearly costs,
+then the rest. `conflict-check` shows where skills disagree.
 
-Supporting all of it: the schema contract in `SCHEMA.md`, a fictional example household (the
-Riveras, Austin TX) as the committed fixture, four setup, history and safety scripts, gitleaks
-plus a local pre-commit hook, and 3,975 passing tests.
-
-`REVIEW.md` is the standing inventory of what is wrong, and it is worth reading as part of the
-capability statement rather than against it. The 453 asserted reference values are generated,
-cited and checkable — but not yet verified by a human, so every figure derived from them is
-provisional. Clusters 10 and onward shipped without a real-data validation case, because the
-validation set does not exercise foreign earned income, business ownership or investment
-property; the roadmap predicted that rather than discovering it. And nothing here has been used
-by a second household.
+**Without a facts file.** `document-intake` lists what to fill in first. `reference-data-refresh`
+reports old tables, makes the checklist, and finds fields in your private file that the public
+schema does not have yet. It never prints your values.
 
 ## Roadmap
 
-**Verify the reference tables.** Work the generated checklist and set `verified_on`. This is the
-one open finding that writing code cannot close, and it gates the credibility of every dollar
-figure in the tax-heavy clusters. The return-preparation cluster more than doubled the checklist,
-so this matters more now than it did.
+1. **Check the reference values by hand.** All 453 have sources and dates, but no person has
+   checked them yet. So every number built on them is provisional. Code cannot fix this. The tax
+   return skills doubled the list, so it matters more now.
+2. **Test with real data in more areas.** The real household data has no foreign income,
+   business, or rental property. Those skills have only been tested with made-up data.
+3. **Get a second household to try it.** One other person running one skill would show what is
+   confusing. Report length and hand-editing YAML have not been tested with anyone else.
+4. **Decide whether to split `SCHEMA.md`.** It is getting too long to read in one sitting.
+5. **Look again at the "not advice" note.** Seventy skills, including tax return workpapers, may
+   need more than a footer. A workpaper that looks like a Form 1040 is the clearest case.
 
-**Get it in front of a second household.** The cheapest available information is one other
-person running a skill and saying what was confusing. Report length, markdown-to-stdout, and
-hand-maintained YAML all currently feel settled and are simply untested.
-
-**Decide whether `SCHEMA.md` needs a v2 or a modular split.** It is approaching the point where a
-new user cannot read it in one sitting, which defeats its purpose as the contract someone fills
-in.
-
-**Re-examine the "not advice" framing at this size.** Seventy-plus skills covering tax elections,
-entity structure, Medicare timing, portfolio allocation and now line-by-line return workpapers
-read differently from twenty-five covering insurance. The disclaimer footer may not be carrying
-the weight alone, and a workpaper that looks like a Form 1040 is the clearest case.
-
-Explicitly out of scope and staying there: budgeting and expense tracking, rate shopping,
-investment selection, crypto, anything needing live market data, and anything needing lot-level
-positions. The seam with a portfolio tool is deliberate — personal-finance-skills answers "should I, and how
-much"; a portfolio system answers "which lots, and when."
+**Not planned, on purpose:** budgeting, expense tracking, rate shopping, picking investments,
+crypto, anything that needs live market prices, and anything that needs tax-lot data. This
+project answers "should I, and how much?" A portfolio tool answers "which lots, and when?"
 
 ## My Role
 
-Sole author. I designed the product, wrote every skill, module, test and document, and made the
-architectural calls: the procedures-versus-values split, the refusal discipline, cited tables
-over inferred ones, the conflict registry instead of cross-imports, and the decision to
-reimplement retirement projection simply rather than take a heavy modelling dependency — a
-transparent 3×3 sensitivity grid rather than a single number from a black box.
+This is my own product. I am the only author. I designed it and wrote every skill, module, test,
+and document. I made the main design calls: keep rules and values apart, stop instead of guess,
+use checked tables, keep one conflict list, and keep retirement math simple.
 
-The part I would point at is the review discipline rather than the feature count. `REVIEW.md`
-records findings against my own shipped work, including two cases where I asserted something
-about the validation data without checking it, and names the class of error — reasoning from a
-persona rather than from the facts file. `ROADMAP.md` carries a "Found in use" section listing
-defects the synthetic fixtures could not have caught, and a "Deliberately not planned" list that
-has held up under repeated pressure to widen scope. One boundary did erode and I logged the
-erosion, because a boundary that gives way under repeated asking is not a boundary.
+The part I would point to is the review habit. `REVIEW.md` lists mistakes in my own shipped
+work. One entry records a time I claimed something about the real data without checking, and it
+names the cause: I reasoned from a picture of the household instead of from the facts file.
+`ROADMAP.md` has a "Found in use" list of bugs that made-up data could not catch. It also has a
+"Deliberately not planned" list. One limit did slip once, and I recorded that too.
 
 ## Portfolio Summary
 
-personal-finance-skills is a local-first library of 73 agent skills for household financial decisions and
-return-preparation workpapers, built on 54 Python modules with nearly 4,000 passing tests and zero network
-dependencies in its deterministic runners. Its organising
-idea is that skills hold procedures and thresholds while the user's own gitignored file holds
-values — which is what allows the reasoning to be public and reviewable while the data never
-leaves the machine. The engineering interest is in what the system refuses to do: it stops and
-names a missing field rather than defaulting, returns `UNKNOWN` outside its cited jurisdiction
-tables rather than reasoning by analogy, and runs a registry that flags where two individually
-correct skills give the same household opposite instructions. It has no external users, and its
-standing adversarial review says so in the first paragraph.
+personal-finance-skills is a set of 73 AI agent skills for household money decisions and tax
+return workpapers. It has 54 Python modules and 3,975 passing tests, and its skills make no
+network calls. Its main idea is simple: the skills hold the rules, and your private file holds
+the numbers. That lets the code be public while your data stays on your computer. It is built to
+refuse when it should. It stops and names a missing field instead of guessing. It says `UNKNOWN`
+outside its checked tables. And it flags when two correct skills give opposite advice. It has no
+outside users yet, and its own review says so first.
 
 ---
 Created: 2026-09-15
-Last updated: 2026-12-25
+Last updated: 2026-12-26
