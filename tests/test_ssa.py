@@ -324,6 +324,9 @@ def test_a_verdict_of_futile_says_so_plainly():
     notes = S.credit_building_notes(own_projected_monthly=800,
                                     worker_pia_monthly=3200)
     assert any("will not raise household benefits" in n for n in notes)
+    # $3,200 is the whole PIA, not the half.
+    assert any("below half of the worker's PIA of $3,200/mo" in n
+               for n in notes)
 
 
 def test_clearing_the_bar_says_so():

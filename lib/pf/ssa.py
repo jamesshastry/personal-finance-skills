@@ -375,8 +375,8 @@ def credit_building_notes(*, own_projected_monthly: float | None,
         return [
             "**Earning more credits will not raise household benefits.** The "
             f"spouse's own projected benefit "
-            f"(${own_projected_monthly:,.0f}/mo) stays below half the "
-            f"worker's PIA (${worker_pia_monthly:,.0f}/mo), so the spousal "
+            f"(${own_projected_monthly:,.0f}/mo) stays below half of the "
+            f"worker's PIA of ${worker_pia_monthly:,.0f}/mo, so the spousal "
             "top-up already covers it. Decide about further work on any basis "
             "other than this one."]
     if verdict is False:
