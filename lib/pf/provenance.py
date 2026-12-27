@@ -35,6 +35,7 @@ from . import probate as _prb
 from . import presence as _pre
 from . import realestate as _re
 from . import reporting as _rep
+from . import rmd as _rmd
 from . import ssa as _ssa
 from . import status as _sta
 from . import transitions as _tra
@@ -234,6 +235,11 @@ def registry() -> list[Table]:
     aid_entries.append(Entry(
         "Social Security wage base", _aid.SS_WAGE_BASE_SOURCE, wb_on, wb_unver,
         values={str(k): v for k, v in _aid.SS_WAGE_BASE.items()}))
+
+    rmd_on, rmd_unver = _parse(_rmd.RMD_VERIFIED)
+    rmd_entries = [Entry(
+        "Uniform Lifetime Table", _rmd.RMD_SOURCE, rmd_on, rmd_unver,
+        values={str(a): f for a, f in _rmd.UNIFORM_LIFETIME.items()})]
 
     fed_entries = []
     for year, t in sorted(_fed.FEDERAL_TABLES.items()):
@@ -868,6 +874,15 @@ def registry() -> list[Table]:
                 values={"FULL_DAYS_REQUIRED": _pre.FULL_DAYS_REQUIRED,
                         "WINDOW_DAYS": _pre.WINDOW_DAYS,
                         "FULL_DAY_BASIS": _pre.FULL_DAY_BASIS})],
+        ),
+        Table(
+            name="IRS Uniform Lifetime Table (required minimum distributions)",
+            module="lib/pf/rmd.py",
+            holds="the divisor for each owner age from 72 to 120 and up",
+            authority="eCFR — 26 CFR 1.401(a)(9)-9(c); IRS Publication 590-B",
+            url="https://www.ecfr.gov/current/title-26/section-1.401(a)(9)-9",
+            cadence=LEGISLATIVE,
+            entries=rmd_entries,
         ),
     ]
 
