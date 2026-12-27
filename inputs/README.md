@@ -31,9 +31,11 @@ hook that blocks private files staged from this directory. Both exist because
 
 ## Source-document scaffold
 
-Put source files in the closest category. The directories are committed, but
-their contents are ignored. `document-intake` scans all of them recursively;
-it displays the relative path and uses the category plus filename as hints.
+Put source files anywhere under `inputs/`. The directories are committed, but
+their contents are ignored. `document-intake` scans the categories recursively,
+along with loose files and stray folders beside them, and it lists what still
+needs organizing before anything else. It displays the relative path and uses
+the category plus filename as hints.
 
 ```text
 inputs/
@@ -53,9 +55,24 @@ inputs/
 └── life-events/   marriage, divorce, inheritance, and other transitions
 ```
 
-Anything, any format, any filename works. Prefer neutral filenames such as
-`auto-policy-2026.pdf`; gitignore does not protect filenames shown in a screen
-share, terminal recording, or support ticket.
+Anything, any format, any filename works as a starting point. When an agent
+reads a document, it organizes the file first: it takes the vendor, the
+account, the type, and the period from the document itself, renames the file,
+and moves it into the right category. The default shape is
+`Vendor_Plan-Number_Type_YYYYMM.pdf`, with the last four digits only and no
+person's name, such as `AcmeBank_Checking-1234_MonthlyStatement_202610.pdf`.
+Gitignore does not protect filenames shown in a screen share, terminal
+recording, or support ticket. A project with its own naming rule keeps that
+rule, because a private archive and a shared repository should not treat
+account numbers the same way.
+
+Keep one copy of each document. When a newer statement, screen, or export for
+an account arrives, move the older file it replaces to
+`inputs/archive/<category>/` rather than deleting it, so each category holds
+only the latest source for that account. Contracts, deeds, receipts, letters,
+claim statements, and tax forms or transaction history for another year stay
+where they are, because a newer file does not replace them. See the
+`document-intake` skill for the full workflow.
 
 ```bash
 cp ~/Downloads/checking.pdf inputs/banking/

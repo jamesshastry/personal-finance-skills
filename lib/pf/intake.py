@@ -326,6 +326,9 @@ def looks_renamed_for_privacy(name: str) -> bool:
     if not _SAFE_NAME.match(basename):
         return False
     stem = basename.rsplit(".", 1)[0]
+    # A period at the end is a month, not an account number. Organized
+    # names end in one, so counting it would flag every well-filed file.
+    stem = re.sub(r"[-_](?:19|20)\d{2}(?:0[1-9]|1[0-2])?$", "", stem)
     # Two or more capitalised words reads as a person's name.
     if len(re.findall(r"\b[A-Z][a-z]{2,}\b", stem)) >= 2:
         return True
@@ -338,3 +341,120 @@ def looks_renamed_for_privacy(name: str) -> bool:
     # The cost is a masked "last four" of an account, which this will miss.
     # That is the right trade: the four digits are already the redacted form.
     return bool(re.search(r"(?<!\d)\d{5,}(?!\d)", stem))
+
+
+# ── organizing new files ────────────────────────────────────────────────────
+# The runner still does not read a document. It only looks at where a file
+# sits and what it is called, then names the files an agent should organize
+# when it reads them. Reading the document is what tells the agent the
+# vendor, the account, the type, and the period.
+
+#: The category folders under `inputs/`. A folder beside these is not part
+#: of the scaffold, so the scan names what is in it instead of missing it.
+INPUT_CATEGORIES = (
+    "banking", "business", "cross-border", "debts", "education", "estate",
+    "healthcare", "income", "insurance", "investments", "life-events",
+    "property", "retirement", "tax",
+)
+
+#: Written guides and files that code reads keep the names they already
+#: have. They are not source documents waiting for a vendor and a period.
+_ORGANIZING_EXEMPT_SUFFIXES = (".md", ".yml", ".yaml")
+
+_DOWNLOAD_NAME = re.compile(
+    r"(\(\d+\)"                                   # "statement (1).pdf"
+    r"|\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b"
+    r"|\d{8}t\d{6}"                           # a download timestamp
+    r"|(?<![0-9a-f])[0-9a-f]{16,}(?![0-9a-f])"                         # a long hash
+    r"|\b(copy|download|untitled)\b"
+    r"|^scan\d*)",
+    re.I,
+)
+_PERIOD_IN_NAME = re.compile(r"(?:19|20)\d{2}")
+
+
+def organizing_reason(name: str) -> str:
+    """Why a file needs organizing, or an empty string when it does not.
+
+    This judges the path only. A file can sit in the right folder with a
+    tidy name and still be named for the wrong account, because only the
+    document itself settles that. The agent checks the document when it
+    reads it, whether or not this function flagged the file.
+    """
+    path = name.replace("\\", "/")
+    parts = path.split("/")
+    basename = parts[-1]
+    if basename.lower().endswith(_ORGANIZING_EXEMPT_SUFFIXES):
+        return ""
+    # Disclosure packets keep the seller's numbering. The coversheet and
+    # the working notes refer to those numbers.
+    if "/property/evaluations/" in f"/{path}":
+        return ""
+    if parts[0] == "documents":
+        return "in the old flat documents/ folder"
+    if parts[0] == "inputs":
+        if len(parts) < 3:
+            return "loose at the top of inputs/, outside every category"
+        if parts[1] == "archive":
+            return ""
+        if parts[1] not in INPUT_CATEGORIES:
+            return f"in inputs/{parts[1]}/, which is not a category folder"
+    stem = basename.rsplit(".", 1)[0]
+    if _DOWNLOAD_NAME.search(stem):
+        return "still carries its download name"
+    if " " in basename:
+        return "the name has spaces in it"
+    if not _PERIOD_IN_NAME.search(stem):
+        return "the name does not say which period it covers"
+    return ""
+
+
+#: Kinds of document that a newer file plainly replaces, when the vendor,
+#: the account, and the folder all match. Everything else stays put:
+#: contracts, deeds, receipts, letters, claim statements, and tax forms or
+#: transaction history for another year are records in their own right.
+_REPLACEABLE = (
+    "monthlystatement", "quarterlystatement", "annualstatement",
+    "retirementsavingsstatement", "socialsecuritystatement",
+    "screenshot", "positionsexport", "investmentsexport",
+    "holdingsexport", "accountssummary",
+    "monthly-statement", "quarterly-statement", "annual-statement",
+)
+_TRAILING_PERIOD = re.compile(r"^(?P<stem>.+?)[-_](?P<period>(?:19|20)\d{2}(?:0[1-9]|1[0-2])?)$")
+
+
+def superseded_documents(documents: list[Document]) -> list[tuple[Document, Document]]:
+    """Older statements and screens that a newer file appears to replace.
+
+    A match needs the same folder, the same name apart from the period at
+    the end, and a kind of document that a newer file plainly replaces.
+    That is a hint from the names, not proof. The agent confirms the account
+    and the period inside both documents before it archives anything.
+    """
+    groups: dict[tuple[str, str, str], list[tuple[str, Document]]] = {}
+    for document in documents:
+        path = document.name.replace("\\", "/")
+        if organizing_reason(path) or "/archive/" in f"/{path}":
+            continue
+        folder, _, basename = path.rpartition("/")
+        stem, dot, suffix = basename.rpartition(".")
+        if not dot:
+            continue
+        match = _TRAILING_PERIOD.match(stem)
+        if not match:
+            continue
+        flat = re.sub(r"[-_]", "", match.group("stem").lower())
+        if not any(kind.replace("-", "") in flat for kind in _REPLACEABLE):
+            continue
+        # A four-digit year sorts before the months inside it, so a 2025
+        # annual file never outranks a 202512 one by accident.
+        period = match.group("period").ljust(6, "0")
+        groups.setdefault((folder, match.group("stem"), suffix.lower()),
+                          []).append((period, document))
+    out: list[tuple[Document, Document]] = []
+    for entries in groups.values():
+        entries.sort(key=lambda item: (item[0], item[1].name))
+        latest = entries[-1][1]
+        out.extend((document, latest) for _, document in entries[:-1]
+                   if document is not latest)
+    return sorted(out, key=lambda pair: pair[0].name)

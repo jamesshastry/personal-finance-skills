@@ -289,3 +289,125 @@ def test_drift_is_sorted_and_deterministic():
     consumed = set()
     facts = {"b": {"z": 1, "a": 2}, "a": {"m": 3}}
     assert I.drift(facts, consumed) == ["a.m", "b.a", "b.z"]
+
+
+# ── organizing new files ────────────────────────────────────────────────────
+
+def test_a_stray_folder_is_named_instead_of_missed(tmp_path):
+    """A folder beside the categories used to be invisible to the scan.
+
+    A whole tax year could sit there while the report said nothing about it.
+    The scan now finds loose files and stray folders, and it still leaves
+    the archive alone, because a newer file already replaced what is in it.
+    """
+    inputs = tmp_path / "inputs"
+    (inputs / "2025 tax").mkdir(parents=True)
+    (inputs / "archive" / "banking").mkdir(parents=True)
+    (inputs / "2025 tax" / "AcmeBank_Checking-1234_Form1099_202512.pdf").write_text("x")
+    (inputs / "loose-statement-2026.pdf").write_text("x")
+    (inputs / "archive" / "banking" / "old-2025.pdf").write_text("x")
+    (inputs / "facts.yml").write_text("meta: {}\n")
+    (inputs / ".DS_Store").write_text("x")
+
+    docs = _intake_runner().scan_stray_inputs(tmp_path)
+
+    assert [d.name for d in docs] == [
+        "inputs/2025 tax/AcmeBank_Checking-1234_Form1099_202512.pdf",
+        "inputs/loose-statement-2026.pdf",
+    ]
+    assert all(I.organizing_reason(d.name) for d in docs)
+
+
+def test_os_files_are_not_counted_as_documents(tmp_path):
+    banking = tmp_path / "banking"
+    banking.mkdir()
+    (banking / ".DS_Store").write_text("x")
+    (banking / "checking-2026.pdf").write_text("x")
+    docs = _intake_runner().scan((("inputs/banking", banking),))
+    assert [d.name for d in docs] == ["inputs/banking/checking-2026.pdf"]
+
+
+def test_download_names_and_missing_periods_need_organizing():
+    for name in (
+        "inputs/banking/statement (1).pdf",
+        "inputs/tax/12345678-1234-1234-1234-123456789abc.pdf",
+        "inputs/banking/123456789_20260101T120000.pdf",
+        "inputs/insurance/car insurance 2026.pdf",
+        "inputs/insurance/policy.pdf",
+        "documents/401k-2026.pdf",
+    ):
+        assert I.organizing_reason(name), name
+
+
+def test_organized_and_exempt_files_stay_quiet():
+    """A warning that fires on well-filed documents trains people to ignore it.
+
+    Disclosure packets keep the seller's numbering, and written guides and
+    files that code reads keep their own names.
+    """
+    for name in (
+        "inputs/banking/AcmeBank_Checking-1234_MonthlyStatement_202610.pdf",
+        "inputs/banking/checking-2026.pdf",
+        "inputs/property/evaluations/1-Main-St/0. Coversheet.pdf",
+        "inputs/business/EXPENSE-TRACKING.md",
+        "inputs/tax/2025-return.yml",
+        "inputs/archive/banking/old-statement.pdf",
+    ):
+        assert I.organizing_reason(name) == "", name
+
+
+def test_the_latest_statement_replaces_the_older_one():
+    docs = [I.classify(n) for n in (
+        "inputs/banking/AcmeBank_Checking-1234_MonthlyStatement_202608.pdf",
+        "inputs/banking/AcmeBank_Checking-1234_MonthlyStatement_202610.pdf",
+        "inputs/banking/AcmeBank_Savings-5678_MonthlyStatement_202608.pdf",
+        "inputs/investments/Acme_Brokerage-1234_PositionsExport_202609.csv",
+        "inputs/investments/Acme_Brokerage-1234_PositionsExport_202611.csv",
+    )]
+    pairs = [(old.name, new.name) for old, new in I.superseded_documents(docs)]
+    assert pairs == [
+        ("inputs/banking/AcmeBank_Checking-1234_MonthlyStatement_202608.pdf",
+         "inputs/banking/AcmeBank_Checking-1234_MonthlyStatement_202610.pdf"),
+        ("inputs/investments/Acme_Brokerage-1234_PositionsExport_202609.csv",
+         "inputs/investments/Acme_Brokerage-1234_PositionsExport_202611.csv"),
+    ]
+
+
+def test_a_newer_year_never_replaces_a_record_in_its_own_right():
+    """Archiving these would hide the only copy of that year's record."""
+    docs = [I.classify(n) for n in (
+        "inputs/tax/AcmeBank_Checking-1234_Form1099_202412.pdf",
+        "inputs/tax/AcmeBank_Checking-1234_Form1099_202512.pdf",
+        "inputs/tax/IRS_Joint_FederalReturn_202412.pdf",
+        "inputs/tax/IRS_Joint_FederalReturn_202512.pdf",
+        "inputs/insurance/Acme_Term20-1234_PolicyContract_202106.pdf",
+        "inputs/insurance/Acme_Term20-1234_PolicyContract_202503.pdf",
+        "inputs/tax/AcmeBank_Checking-1234_Transactions_202412.csv",
+        "inputs/tax/AcmeBank_Checking-1234_Transactions_202512.csv",
+        "inputs/tax/MoneyPatrol_AllAccounts_TransactionsExport_202511.xlsx",
+        "inputs/tax/MoneyPatrol_AllAccounts_TransactionsExport_202611.xlsx",
+    )]
+    assert I.superseded_documents(docs) == []
+
+
+def test_a_messy_name_is_not_archived_on_a_guess():
+    """The agent reads and renames a download first. Only then can the
+    report tell which account it belongs to and what it replaces."""
+    docs = [I.classify(n) for n in (
+        "inputs/banking/AcmeBank_Checking-1234_MonthlyStatement_202608.pdf",
+        "inputs/banking/statement (1).pdf",
+    )]
+    assert I.superseded_documents(docs) == []
+
+
+def test_an_organized_name_is_not_a_privacy_warning():
+    """The period at the end is six digits, and it is a month.
+
+    Counting it as an account number would flag every file the organizing
+    workflow just renamed, which teaches people to ignore the warning.
+    A real account number in the middle still fires.
+    """
+    assert not I.looks_renamed_for_privacy(
+        "inputs/banking/AcmeBank_Checking-1234_MonthlyStatement_202610.pdf")
+    assert I.looks_renamed_for_privacy(
+        "inputs/banking/AcmeBank_Checking-12345678_MonthlyStatement_202610.pdf")

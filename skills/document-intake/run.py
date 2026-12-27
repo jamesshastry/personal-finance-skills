@@ -20,11 +20,11 @@ from pf import cli, intake as I  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 SKILLS = ROOT / "skills"
-INPUT_CATEGORIES = (
-    "banking", "business", "cross-border", "debts", "education", "estate",
-    "healthcare", "income", "insurance", "investments", "life-events",
-    "property", "retirement", "tax",
-)
+INPUT_CATEGORIES = I.INPUT_CATEGORIES
+
+#: Files that are not source documents. A `.DS_Store` in the count once
+#: made the report claim a document nobody had filed.
+SKIP_NAMES = {".gitignore", ".gitkeep", "README.md", ".DS_Store", "Thumbs.db"}
 
 
 def document_roots(project_root: Path) -> tuple[tuple[str, Path], ...]:
@@ -69,12 +69,40 @@ def scan(
         if not directory.exists():
             continue
         for path in sorted(directory.rglob("*")):
-            if (not path.is_file()
-                    or path.name in (".gitignore", ".gitkeep", "README.md")):
+            if not path.is_file() or path.name in SKIP_NAMES:
                 continue
             relative = path.relative_to(directory).as_posix()
             found.append(I.classify(f"{label}/{relative}", path.stat().st_size))
     return sorted(found, key=lambda document: document.name)
+
+
+def scan_stray_inputs(project_root: Path) -> list[I.Document]:
+    """Files under `inputs/` that no category folder covers.
+
+    A stray folder used to be invisible, so a whole tax year could sit
+    beside the categories while the report said nothing about it. Finding
+    those files is the point; the report asks for them to be organized
+    rather than guessing where they belong. `archive/` stays out, because
+    it holds documents a newer file already replaced.
+    """
+    inputs = project_root / "inputs"
+    if not inputs.exists():
+        return []
+    found: list[I.Document] = []
+    for child in sorted(inputs.iterdir()):
+        if child.is_file():
+            paths = [child]
+        elif child.name in (*INPUT_CATEGORIES, "archive"):
+            continue
+        else:
+            paths = sorted(child.rglob("*"))
+        for path in paths:
+            if (not path.is_file() or path.name in SKIP_NAMES
+                    or path.suffix.lower() in (".md", ".yml", ".yaml")):
+                continue
+            relative = path.relative_to(inputs).as_posix()
+            found.append(I.classify(f"inputs/{relative}", path.stat().st_size))
+    return found
 
 
 def load_facts(path: Path | None) -> tuple[dict, str]:
@@ -96,6 +124,38 @@ def load_facts(path: Path | None) -> tuple[dict, str]:
 
 def build(facts: dict, facts_path: str, docs: list[I.Document], w: cli.Writer) -> None:
     rep = I.assess(facts, requirements(), docs)
+
+    # ── organizing, before anything is read for figures ─────────────────
+    needs = [(d, I.organizing_reason(d.name)) for d in docs]
+    needs = [(d, why) for d, why in needs if why]
+    superseded = I.superseded_documents(docs)
+    if needs or superseded:
+        w("## Needs organizing")
+        w()
+        w("Organize these files when you read them, before you take any "
+          "figures out of them. Read the document itself to learn the "
+          "vendor, the account, the type, and the period it covers, "
+          "because a download name is often wrong. Then rename the file "
+          "under the project's naming rule, move it into the right "
+          "category folder, and update anything that cites the old path.")
+        if needs:
+            w()
+            w.table(["File", "Why it is listed"],
+                    [[f"`{d.name}`", why] for d, why in needs])
+        if superseded:
+            w()
+            w("A newer file appears to replace each file below. Confirm the "
+              "account and the period inside both documents first. Then "
+              "move the older file to `inputs/archive/<category>/`, so the "
+              "category holds only the latest statement for that account. "
+              "Contracts, deeds, receipts, letters, and tax forms or "
+              "transaction history for another year never appear here, "
+              "because a newer file does not replace them.")
+            w()
+            w.table(["Older file", "Replaced by"],
+                    [[f"`{old.name}`", f"`{new.name}`"]
+                     for old, new in superseded])
+        w()
 
     # ── documents ───────────────────────────────────────────────────────
     w("## Documents")
@@ -194,10 +254,12 @@ def build(facts: dict, facts_path: str, docs: list[I.Document], w: cli.Writer) -
     w()
     w("## How to use this with an agent")
     w()
-    w("Put documents in the matching `inputs/<category>/` directory, run "
-      "this, and hand an agent the report together with the files. The report "
-      "says which fields are "
-      "open and which document probably answers each; the agent reads and "
+    w("Put documents in `inputs/`, run this, and hand an agent the report "
+      "together with the files. The agent organizes each document as it "
+      "reads it — it renames the file from what the document says, moves "
+      "it into the right category, and archives the older statement that "
+      "a newer one replaces. The report then says which fields are open "
+      "and which document probably answers each; the agent reads and "
       "proposes values; **you** confirm them into `inputs/facts.yml`.")
     w()
     w("Keep the confirmation step. Every skill downstream treats a recorded "
@@ -224,7 +286,8 @@ def main() -> int:
     w = cli.Writer()
     w("# Document intake")
     w()
-    build(facts, path, scan(document_roots(source_root)), w)
+    docs = scan(document_roots(source_root)) + scan_stray_inputs(source_root)
+    build(facts, path, sorted(docs, key=lambda document: document.name), w)
     print(w.render())
     return 0
 
