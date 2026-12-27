@@ -28,7 +28,7 @@ def make_inputs(*, inflation: float = 0.0, state_rate: float = 0.0) -> I.Inputs:
     )
     return I.Inputs(
         as_of_year=2026, people=people, married=True, dependent_birth_years=(),
-        household_size=2, spending=0.0, taxable=0.0, traditional={}, roth={},
+        spending=0.0, taxable=0.0, traditional={}, roth={},
         annual_savings=0.0, savings_split=(), real_growth=0.0,
         inflation=inflation, heirs_rate=0.0, state_rate=state_rate,
         first_death=None, irmaa_joint=[], irmaa_single=[], aca=None,
@@ -348,9 +348,11 @@ ACA = H.SubsidyParams(
 
 
 def person(pid: str, birth_year: int, *, retire: int = 80, wages: float = 0.0,
-           claim: int = 70, ss: float = 0.0, rmd_age: int = 73) -> I.Person:
+           claim: int = 70, ss: float = 0.0, rmd_age: int = 73,
+           topup: float = 0.0, topup_year: int | None = None) -> I.Person:
     return I.Person(id=pid, birth_year=birth_year, retirement_age=retire,
-                    wages=wages, claim_age=claim, ss_annual=ss, rmd_age=rmd_age)
+                    wages=wages, claim_age=claim, ss_annual=ss, rmd_age=rmd_age,
+                    ss_topup_annual=topup, ss_topup_start_year=topup_year)
 
 
 def household(*people: I.Person, as_of: int = 2026, spending: float = 0.0,
@@ -363,8 +365,7 @@ def household(*people: I.Person, as_of: int = 2026, spending: float = 0.0,
     ids = [p.id for p in people]
     return I.Inputs(
         as_of_year=as_of, people=people, married=len(people) == 2,
-        dependent_birth_years=dependents,
-        household_size=len(people) + len(dependents), spending=spending,
+        dependent_birth_years=dependents, spending=spending,
         taxable=taxable,
         traditional={i: 0.0 for i in ids} | (traditional or {}),
         roth={i: 0.0 for i in ids} | (roth or {}),
@@ -564,6 +565,49 @@ def test_qss_with_dependent_child():
     rows = project(inp, "none").rows
     assert [r.income.filing for r in rows[:5]] == [
         "mfj", "mfj", "qss", "qss", "single"]
+
+
+def test_no_qss_when_the_dependent_is_19_or_older():
+    # The child is 26 in 2028, so the survivor files single at once.
+    inp = household(person("p1", 1956), person("p2", 1956, wages=100_000),
+                    dependents=(2002,), first_death=("p1", 71))
+    rows = project(inp, "none").rows
+    assert [r.income.filing for r in rows[:4]] == [
+        "mfj", "mfj", "single", "single"]
+
+
+def test_qss_stops_the_year_the_child_turns_19():
+    # Born 2010: 18 at the end of 2028, 19 at the end of 2029.
+    inp = household(person("p1", 1956), person("p2", 1956, wages=100_000),
+                    dependents=(2010,), first_death=("p1", 71))
+    rows = project(inp, "none").rows
+    assert [r.income.filing for r in rows[:4]] == [
+        "mfj", "mfj", "qss", "single"]
+
+
+def test_aca_household_counts_only_dependents_under_19():
+    # One adult in a gap year from 2026 to 2028, and a child born 2008:
+    # 18 at the end of 2026 (household of 2), 19 in 2027 (household of 1).
+    inp = household(person("p1", 1964, retire=60, claim=62, ss=20_000),
+                    taxable=1_000_000, dependents=(2008,), aca=ACA)
+    rows = project(inp, "none").rows
+    for row, size in zip(rows[:3], (2, 1, 1)):
+        assert row.aca_gap
+        assert row.aca_subsidy == pytest.approx(
+            H.subsidy_at(row.tax.aca_magi, size, ACA).subsidy)
+    assert not rows[3].aca_gap and rows[3].aca_subsidy is None
+
+
+def test_spousal_top_up_starts_in_its_own_year():
+    # p2 claims 5_000 a year at 62, in 2026. Her top-up of 7_000 starts in
+    # 2028, when p1 files.
+    inp = household(person("p1", 1958, claim=70, ss=30_000),
+                    person("p2", 1964, claim=62, ss=5_000, topup=7_000,
+                           topup_year=2028))
+    ss = {r.income.year: r.income.social_security
+          for r in project(inp, "none").rows}
+    assert ss[2026] == 5_000 and ss[2027] == 5_000
+    assert ss[2028] == 30_000 + 5_000 + 7_000
 
 
 def test_survivor_keeps_larger_benefit_and_all_accounts():
@@ -782,3 +826,42 @@ def test_death_before_first_year_is_refused():
                     first_death=("p1", 60))
     with pytest.raises(ValueError):
         project(inp, "none")
+
+
+# ── money in equals money out ─────────────────────────────────────────
+
+
+@pytest.mark.parametrize("spending", [80_000, 200_000])
+def test_money_is_conserved_every_year_in_every_plan(spending):
+    """Start + gross wages + Social Security - spending - tax - IRMAA -
+    lost subsidy + unpaid shortfall = end / growth, each year, all plans.
+
+    Conversions, RMDs, and withdrawals only move money between accounts.
+    Roth saving skipped in a short year is not paid in, which the shortfall
+    already nets out.
+    """
+    import yaml
+    from pf import retirement_plan_compare as C
+    fixture = Path(__file__).parent / "fixtures" / "retirement-older-couple.yml"
+    data = yaml.safe_load(fixture.read_text())
+    data["household"]["annual_spending"] = spending   # 200_000 runs out
+    inp = I.from_facts(data)
+    g = 1 + inp.real_growth
+    comp = C.compare(inp)
+    for result in comp.results:
+        start = (inp.taxable + sum(inp.traditional.values())
+                 + sum(inp.roth.values()))
+        for row, lost in zip(result.projection.rows, result.aca_lost):
+            inc, tax = row.income, row.tax
+            gross_wages = sum(p.wages for p in inp.people
+                              if p.id in inc.ages
+                              and inc.ages[p.id] < p.retirement_age)
+            end = (row.taxable_end + sum(row.traditional_end.values())
+                   + sum(row.roth_end.values()))
+            expected = (start + gross_wages + inc.social_security
+                        - inp.spending - tax.federal_tax - tax.state_tax
+                        - tax.penalty - (row.irmaa or 0.0) - (lost or 0.0)
+                        + tax.shortfall)
+            assert end / g == pytest.approx(expected, abs=1), (
+                result.projection.plan, inc.year)
+            start = end

@@ -680,6 +680,7 @@ and the IRMAA tiers.
 retirement_tax_plan:
   spouse_retirement_age: 60        # married couples only
   spouse_claim_age: 67             # married couples only
+  spouse_full_retirement_age: null # optional; years, may be a fraction (66.6667 = 66 and 8 months)
   wages_by_member: { a1: 180000, a2: 0 }   # today's dollars a year, until each retires
   savings_split:                   # shares of retirement.annual_savings; must add to 1
     - { owner: a1, account_type: tax_deferred, share: 0.7 }
@@ -696,17 +697,28 @@ retirement_tax_plan:
   with no wages is `0`, not missing.
 - **`savings_split`** sends each share of `retirement.annual_savings` to its owner's account of
   that type (`tax_deferred`, `roth`, or `taxable`). A share stops in the year its owner
-  retires. The shares must add to 1, or the skill stops. Pre-tax shares lower taxable wages.
+  retires. The shares must add to 1, and none may be below 0, or the skill stops. Pre-tax
+  shares lower taxable wages.
 - **`spouse_retirement_age`, `spouse_claim_age`, and `first_death`** are needed only when a
   `spouse` member exists. The spouse's benefit comes from
   `social_security.spouse_own_projected_monthly`, which is then needed too. The spouse gets
   the larger of that own benefit and the spousal amount: half the worker's PIA (the
   `retirement_monthly` figure at `full_retirement_age`), cut for a claim before full
-  retirement age. Without the worker's PIA, only the own benefit is used and the report says
-  so.
+  retirement age. The own benefit is paid from the spouse's claim age. The top-up (the spousal
+  amount less the own benefit) is paid only once the worker has filed too, and is cut for the
+  spouse's age in the year it starts. Without the worker's PIA, only the own benefit is used and
+  the report says so.
+- **`spouse_full_retirement_age`** is optional. It is the spouse's full retirement age in years,
+  read from the spouse's own statement. It may be a fraction: 66 and 8 months is 66.6667.
+  Without it, the skill uses the age for the birth year when `limits.retirement_ages` knows it
+  (born 1960 or later). For a spouse born 1951 to 1959 it does not, so the skill stops and names
+  this field. `social_security.full_retirement_age` may also be a fraction, and so may a
+  `retirement_monthly` key (for example `66.5: 2900`).
 - **`first_death` uses a word, not `null`, for "not modelled."** In this file `null` means
-  nobody has looked yet. With a member and age, the survivor files jointly in the year of death,
-  then single (or as a qualifying surviving spouse for two years when a dependent is listed).
+  nobody has looked yet. The member must be the primary or the spouse. With a member and age,
+  the survivor files jointly in the year of death, then single (or as a qualifying surviving
+  spouse for up to two years while a dependent is under 19 at the end of the year). The ACA
+  household is the living adults plus the dependents under 19 that year.
 - **`prior_irmaa_magi`** is optional. IRMAA looks back two years. Without it, IRMAA in the
   first two years is shown as unknown and left out of the totals. It is never counted as zero.
 

@@ -75,29 +75,56 @@ def _summary(w: cli.Writer, inp: RI.Inputs, comp: RC.Comparison) -> None:
     else:
         by_plan = {r.projection.plan: r for r in comp.results}
         winner = comp.ranked[0]
-        if winner == RC.BASE_PLAN:
+        best = by_plan[winner]
+        short = any(r.unpaid_spending > 0 for r in comp.results)
+        if best.unpaid_spending > 0:
+            w("**Money runs out in every plan.** "
+              f"{_cap(PLAN_NAME[winner])} leaves the least spending unpaid: "
+              f"{m(best.unpaid_spending)} in all, from "
+              f"{best.first_shortfall_year}.")
+        elif short:
+            w(f"**{_cap(PLAN_NAME[winner])} pays all spending and leaves the "
+              "most to heirs after tax.** Money runs out in some other "
+              "plans.")
+        elif winner == RC.BASE_PLAN:
             w("**No conversion plan beats doing nothing.** The no-conversion "
               "plan leaves the most to heirs after tax.")
         else:
-            more = (by_plan[winner].after_tax_to_heirs
+            more = (best.after_tax_to_heirs
                     - by_plan[RC.BASE_PLAN].after_tax_to_heirs)
             w(f"**{_cap(PLAN_NAME[winner])} leaves the most to heirs after "
               f"tax: {m(more)} more than the no-conversion plan.**")
         w()
-        w("Money left to heirs after tax is taxable + Roth + traditional × "
-          f"(1 − {pct(inp.heirs_rate)}), at the end of {last}. Spending is "
-          f"the same in every plan: {m(inp.spending)} a year.")
+        if short:
+            w("Money left to heirs after tax is taxable + Roth + traditional "
+              f"× (1 − {pct(inp.heirs_rate)}), at the end of {last}. Spending "
+              f"of {m(inp.spending)} a year could not be fully paid in every "
+              "plan. So the plans are ranked first by the spending left "
+              "unpaid, least first, and then by money left to heirs.")
+        else:
+            w("Money left to heirs after tax is taxable + Roth + traditional "
+              f"× (1 − {pct(inp.heirs_rate)}), at the end of {last}. "
+              f"Spending is the same in every plan: {m(inp.spending)} a year.")
         w()
         rows = []
         for i, plan in enumerate(comp.ranked, 1):
             r = by_plan[plan]
             name = f"**{plan}**" if i == 1 else plan
-            rows.append([i, name, m(r.after_tax_to_heirs), m(r.lifetime_tax),
-                         m(r.lifetime_irmaa), m(r.lifetime_aca_lost),
-                         m(r.heirs_tax)])
-        w.table(["Rank", "Plan", "Left to heirs after tax", "Lifetime tax",
-                 "Lifetime IRMAA", "ACA subsidy lost", "Heirs' tax"], rows)
+            unpaid = ([m(r.unpaid_spending),
+                       r.first_shortfall_year or "never"] if short else [])
+            rows.append([i, name, *unpaid, m(r.after_tax_to_heirs),
+                         m(r.lifetime_tax), m(r.lifetime_irmaa),
+                         m(r.lifetime_aca_lost), m(r.heirs_tax)])
+        heads = (["Unpaid spending", "Money runs out"] if short else [])
+        w.table(["Rank", "Plan", *heads, "Left to heirs after tax",
+                 "Lifetime tax", "Lifetime IRMAA", "ACA subsidy lost",
+                 "Heirs' tax"], rows)
         w()
+        if short:
+            w("Unpaid spending is the spending, IRMAA, and lost subsidy that "
+              "no account could pay, added up over all years. \"Money runs "
+              "out\" is the first year it happens.")
+            w()
         w("Lifetime tax is federal tax, state tax, and any early withdrawal "
           "penalty. Heirs' tax is the traditional money left at the end times "
           f"{pct(inp.heirs_rate)}.")
@@ -108,7 +135,9 @@ def _summary(w: cli.Writer, inp: RI.Inputs, comp: RC.Comparison) -> None:
         w(f"- **{plan}**: {PLAN_TEXT[plan]}.")
     w()
     notes = []
-    for r in comp.results:
+    # When the plans differ, the table above already shows the year money
+    # runs out, so it is not repeated here.
+    for r in (comp.results if comp.identical else ()):
         ran_out = next((row.income.year for row in r.projection.rows
                         if RP.FLAG_MONEY in row.flags), None)
         if ran_out is not None:
@@ -119,6 +148,13 @@ def _summary(w: cli.Writer, inp: RI.Inputs, comp: RC.Comparison) -> None:
         notes.append("IRMAA is not known for "
                      f"{', '.join(str(y) for y in unknown)}. It is left out "
                      "of the totals above, not counted as zero.")
+    medicaid = comp.results[0].medicaid_years
+    if medicaid:
+        notes.append("Lost ACA subsidy is not counted for "
+                     f"{', '.join(str(y) for y in medicaid)}. The state "
+                     "expanded Medicaid, and the no-conversion plan's income "
+                     "is under the poverty line in those years, so it would "
+                     "be on Medicaid.")
     for n in notes:
         w(f"- {n}")
     if notes:
@@ -148,14 +184,19 @@ def _winner_holds(w: cli.Writer, inp: RI.Inputs, comp: RC.Comparison) -> None:
              for g, h, p in cases])
     w()
     changed = [c for c in cases if c[2] != winner]
+    short = any(r.unpaid_spending > 0 for r in comp.results)
+    # With unpaid spending, the winner is the plan that ranks first, not
+    # the one that leaves the most.
+    best = "ranks first" if short else "leaves the most"
+    better = "ranks first" if short else "leaves more"
     if not changed:
-        w(f"**The winner does not change.** {_cap(PLAN_NAME[winner])} leaves "
-          f"the most in all {len(cases)} cases.")
+        w(f"**The winner does not change.** {_cap(PLAN_NAME[winner])} {best} "
+          f"in all {len(cases)} cases.")
     else:
         w(f"**The winner changes in {len(changed)} of {len(cases)} cases.** "
           f"{_cap(PLAN_NAME[winner])} wins the base case, but another plan "
-          "(in bold) leaves "
-          "more in the cases above. Treat the ranking as close.")
+          f"(in bold) {better} in the cases above. Treat the ranking as "
+          "close.")
     w()
     w("Growth stays the same in every year of each run. The check does not "
       "use random returns, so it does not show what a bad market would do.")
@@ -180,13 +221,19 @@ def _key_years(w: cli.Writer, inp: RI.Inputs, comp: RC.Comparison) -> None:
       "for that year cannot be worked out. \"—\" means there is no ACA "
       "subsidy figure that year.")
     w()
-    w("When the no-conversion plan's income is under the poverty line, the "
-      "skill has no subsidy figure for it, so the subsidy lost shows $0. "
-      "Medicaid is not counted.")
+    if inp.aca is not None and inp.aca.medicaid_expansion_state is True:
+        w("The state expanded Medicaid. When the no-conversion plan's income "
+          "is under the poverty line, it would be on Medicaid, so the "
+          "subsidy lost is shown as \"not counted\".")
+    else:
+        w("When the no-conversion plan's income is under the poverty line, "
+          "the skill has no subsidy figure for it, so the subsidy lost shows "
+          "$0. Medicaid is not counted.")
     w()
     results = comp.results[:1] if comp.identical else comp.results
     for r in results:
         years = set(RC.key_years(inp, r))
+        medicaid = set(r.medicaid_years)
         w(f"### {r.projection.plan}")
         w()
         rows = []
@@ -199,7 +246,8 @@ def _key_years(w: cli.Writer, inp: RI.Inputs, comp: RC.Comparison) -> None:
                 m(inc.wages + inc.social_security + inc.rmd),
                 m(tax.conversion), m(tax.federal_tax), m(tax.state_tax),
                 "unknown" if row.irmaa is None else m(row.irmaa),
-                "—" if lost is None else m(lost),
+                ("not counted" if inc.year in medicaid
+                 else "—" if lost is None else m(lost)),
                 m(inc.rmd),
                 m(sum(row.traditional_end.values())),
                 m(sum(row.roth_end.values())),
@@ -243,10 +291,13 @@ def _spouse_text(inp: RI.Inputs) -> list[str]:
     paid = (f"{spouse.id}'s Social Security is {m(spouse.ss_annual)} a year "
             f"from age {spouse.claim_age}.")
     if inp.spouse_benefit_basis == "spousal":
-        return [paid + f" This is the spousal amount: half of {worker.id}'s "
-                "full benefit, cut if claimed before full retirement age. It "
-                f"is larger than "
-                f"{spouse.id}'s own benefit."]
+        return [f"{spouse.id}'s own Social Security is {m(spouse.ss_annual)} "
+                f"a year from age {spouse.claim_age}. A spousal top-up of "
+                f"{m(spouse.ss_topup_annual)} a year is added from "
+                f"{spouse.ss_topup_start_year}, once both {spouse.id} and "
+                f"{worker.id} have filed. Together they make the spousal "
+                f"amount: half of {worker.id}'s full benefit, cut if it "
+                f"starts before {spouse.id}'s full retirement age."]
     if inp.spouse_benefit_basis == "own_unchecked":
         return [paid + f" This is {spouse.id}'s own benefit. The spousal "
                 f"top-up could not be checked, because {worker.id}'s full "
@@ -255,7 +306,7 @@ def _spouse_text(inp: RI.Inputs) -> list[str]:
             "large as the spousal amount."]
 
 
-def _death_text(inp: RI.Inputs) -> list[str]:
+def _death_text(inp: RI.Inputs, comp: RC.Comparison) -> list[str]:
     if not inp.married:
         return ["This is a single filer, so there is no first death to model."]
     if inp.first_death is None:
@@ -265,14 +316,24 @@ def _death_text(inp: RI.Inputs) -> list[str]:
     who = {p.id: p for p in inp.people}
     year = who[pid].birth_year + age
     survivor = next(p.id for p in inp.people if p.id != pid)
-    if inp.dependent_birth_years:
-        after = (f"A dependent is listed, so {survivor} then files as a "
-                 f"qualifying surviving spouse for {RP.QSS_YEARS} years. That "
-                 "status keeps the joint tax brackets. The "
-                 "skill does not check the child's age. From "
-                 f"{year + 1 + RP.QSS_YEARS}, {survivor} files as single.")
+    rows = comp.results[0].projection.rows
+    qss = [r.income.year for r in rows if r.income.filing == "qss"]
+    single = next((r.income.year for r in rows
+                   if r.income.filing == "single"), year + 1)
+    rule = (f"A dependent counts as a child only while under "
+            f"{RI.CHILD_AGE_LIMIT} at the end of the year.")
+    if qss:
+        span = (str(qss[0]) if len(qss) == 1
+                else f"{qss[0]} to {qss[-1]}")
+        after = (f"A dependent child is under {RI.CHILD_AGE_LIMIT}, so "
+                 f"{survivor} then files as a qualifying surviving spouse in "
+                 f"{span}. That status keeps the joint tax brackets. {rule} "
+                 f"From {single}, {survivor} files as single.")
+    elif inp.dependent_birth_years:
+        after = (f"No dependent is under {RI.CHILD_AGE_LIMIT} by then, so "
+                 f"from {single}, {survivor} files as single. {rule}")
     else:
-        after = f"From {year + 1}, {survivor} files as single."
+        after = f"From {single}, {survivor} files as single."
     return [
         f"{pid} dies at age {age}, in {year}. {survivor} files jointly that "
         f"year. {after}",
@@ -315,26 +376,25 @@ def _basis(w: cli.Writer, inp: RI.Inputs, comp: RC.Comparison) -> None:
     w("- Known IRMAA and any ACA subsidy lost against the no-conversion plan "
       "are paid "
       "out of the household's money each year.")
-    unknown = comp.results[0].irmaa_unknown_years
-    if unknown:
-        w("- IRMAA is not known for "
-          f"{', '.join(str(y) for y in unknown)}. Those years are left out of "
-          "the totals, not counted as zero. Add "
+    w("- The ACA household is the living adults plus the dependents under "
+      f"{RI.CHILD_AGE_LIMIT} in that year.")
+    if comp.results[0].irmaa_unknown_years:
+        w("- Some IRMAA years are unknown (see the Summary). Add "
           "`retirement_tax_plan.prior_irmaa_magi` to fill them in.")
     for line in _spouse_text(inp):
         w(f"- {line}")
-    for line in _death_text(inp):
+    for line in _death_text(inp, comp):
         w(f"- {line}")
     w()
     w("**Left out:** capital gains on taxable withdrawals; tax each year on "
       "dividends and interest; the 3.8% tax on investment income; Roth "
       "five-year rules; state rules that exempt Social Security or "
       "retirement income; ACA premiums that rise with age; Medicaid; gifts "
-      "to charity made straight from an IRA; and the timing of heirs' "
-      "10-year payout. The spousal top-up starts at the spouse's claim age, "
-      "even if the worker has not filed yet. The earnings test (benefits held "
-      "back while a person under full retirement age still works) is "
-      "ignored. Married filing separately is not supported.")
+      "to charity made straight from an IRA; the timing of heirs' 10-year "
+      "payout; and the rule that lets a full-time student count as a child "
+      "after 18. The earnings test (benefits held back while a person under "
+      "full retirement age still works) is ignored. Married filing "
+      "separately is not supported.")
     w()
     w("The skill does not search for the best amount to convert each year. "
       "The best path may sit between two plans.")

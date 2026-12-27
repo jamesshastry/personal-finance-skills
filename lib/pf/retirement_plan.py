@@ -27,7 +27,7 @@ from dataclasses import dataclass, replace
 from . import federal_return as _fr
 from . import healthcare as _hc
 from . import rmd as _rmd
-from .retirement_plan_inputs import Inputs, Person
+from .retirement_plan_inputs import CHILD_AGE_LIMIT, Inputs, Person
 
 PLANS: tuple[str, ...] = ("none", "fill_12", "fill_22", "fill_24")
 TARGET_RATE: dict[str, float] = {"fill_12": 0.12, "fill_22": 0.22, "fill_24": 0.24}
@@ -58,7 +58,8 @@ _FLOAT_SLACK = 1e-6
 #: The last row is the year the younger person reaches this age.
 HORIZON_AGE = 95
 #: After the first death, the survivor files as a qualifying surviving
-#: spouse for this many years when a dependent child is in the household.
+#: spouse for this many years while a dependent child under 19 is in the
+#: household.
 QSS_YEARS = 2
 
 FLAG_IRMAA = "irmaa_tier_crossed"
@@ -273,6 +274,8 @@ class YearRow:
     `subsidy_at` gives no figure there (Medicaid or the coverage gap).
     `income.wages` is wages after tax-deferred savings. Known IRMAA and
     any lost ACA subsidy are already paid out of the end balances.
+    `aca_gap` is True in a gap year: a living person is retired and under
+    65.
     """
     income: YearIncome
     tax: YearTax
@@ -282,6 +285,7 @@ class YearRow:
     traditional_end: dict[str, float]
     roth_end: dict[str, float]
     flags: tuple[str, ...]       # "irmaa_tier_crossed", "aca_limit_crossed", "money_ran_out"
+    aca_gap: bool = False
 
 
 @dataclass(frozen=True)
@@ -318,15 +322,24 @@ def _alive(p: Person, year: int, death: _Death | None) -> bool:
     return death is None or p.id != death.deceased.id or year <= death.year
 
 
+def _children(inp: Inputs, year: int) -> int:
+    """Dependents who are under 19 at the end of the year.
+
+    The rule for full-time students is left out.
+    """
+    return sum(1 for by in inp.dependent_birth_years
+               if year - by < CHILD_AGE_LIMIT)
+
+
 def _filing(inp: Inputs, year: int, death: _Death | None) -> str:
     """Joint while both live and in the death year. Then qualifying
-    surviving spouse for two years if there is a dependent child, else
-    single."""
+    surviving spouse for two years while there is a dependent child under
+    19, else single."""
     if not inp.married:
         return "single"
     if death is None or year <= death.year:
         return "mfj"
-    if inp.dependent_birth_years and year <= death.year + QSS_YEARS:
+    if _children(inp, year) and year <= death.year + QSS_YEARS:
         return "qss"
     return "single"
 
@@ -334,13 +347,19 @@ def _filing(inp: Inputs, year: int, death: _Death | None) -> str:
 def _social_security(inp: Inputs, year: int, death: _Death | None) -> float:
     """Each living person's benefit from their claim age.
 
+    A spouse's own benefit is paid from their claim age. The spousal top-up
+    is added from its own start year, once both have filed.
+
     After the first death, the survivor gets the larger of the two benefits
     that are being paid. The deceased's benefit counts as being paid from the
     year they reached, or would have reached, their claim age. The cut for a
     survivor under full retirement age is left out.
     """
     def paid(p: Person) -> float:
-        return p.ss_annual if year - p.birth_year >= p.claim_age else 0.0
+        own = p.ss_annual if year - p.birth_year >= p.claim_age else 0.0
+        topup = (p.ss_topup_annual if p.ss_topup_start_year is not None
+                 and year >= p.ss_topup_start_year else 0.0)
+        return own + topup
 
     if death is None or year <= death.year:
         return sum(paid(p) for p in inp.people)
@@ -486,7 +505,7 @@ def project(inp: Inputs, plan: str) -> Projection:
         # Lost ACA subsidy is paid like spending too. Paying it can take
         # more from the traditional account, which raises MAGI and loses
         # more subsidy, so solve again until it stops moving.
-        size = _gap_household_size(inp, year, living, ages, death)
+        size = _gap_household_size(inp, year, living, ages)
         lost = 0.0
         for _ in range(MAX_PASSES):
             tax = solve_year(inc, plan, base_outlay + lost,
@@ -560,7 +579,7 @@ def project(inp: Inputs, plan: str) -> Projection:
             income=inc, tax=tax, irmaa=irmaa,
             aca_subsidy=None if point is None else point.subsidy,
             taxable_end=taxable, traditional_end=dict(traditional),
-            roth_end=dict(roth), flags=flags))
+            roth_end=dict(roth), flags=flags, aca_gap=size is not None))
 
     return Projection(plan=plan, rows=tuple(rows), projected_tables=projected)
 
@@ -624,21 +643,18 @@ def _irmaa_crossed(inp: Inputs, year: int, ages: dict[str, int], filing: str,
 
 
 def _gap_household_size(inp: Inputs, year: int, living: list[Person],
-                        ages: dict[str, int], death: _Death | None) -> int | None:
+                        ages: dict[str, int]) -> int | None:
     """Household size for the ACA in a gap year, or None if it is not one.
 
     A gap year is a year when a living person is retired and under 65. The
-    household is one person smaller after the death year.
+    household is the living adults plus the dependents under 19 that year.
     """
     gap = any(p.retirement_age <= ages[p.id] < _hc.MEDICARE_AGE for p in living)
     if not gap:
         return None
     if inp.aca is None:
         raise ValueError(f"{year} is a gap year but there are no ACA inputs")
-    size = inp.household_size
-    if death is not None and year > death.year:
-        size -= 1
-    return size
+    return len(living) + _children(inp, year)
 
 
 def _lost_subsidy(baseline: float | None, point: _hc.SubsidyPoint | None) -> float:

@@ -367,24 +367,45 @@ def continuity(data: dict) -> list[T.MetricObservation]:
 
 #: The yearly columns saved for each plan. The printed report shows only the
 #: key years; these hold every year.
-RETIREMENT_PLAN_COLUMNS = ("conversion", "federal_tax", "state_tax", "irmaa",
-                           "aca_lost", "traditional_end", "roth_end",
+RETIREMENT_PLAN_COLUMNS = ("income", "rmd", "conversion", "federal_tax",
+                           "state_tax", "penalty", "irmaa", "aca_lost",
+                           "shortfall", "traditional_end", "roth_end",
                            "taxable_end")
 _SOURCE_RTP = "retirement-tax-plan"
 
 
-def _plan_row_values(row, lost) -> dict[str, tuple[float | None, str | None]]:
-    """Each column's value, or None with the reason it is not known."""
+def _plan_row_values(row, lost, medicaid: bool = False
+                     ) -> dict[str, tuple[float | None, str | None]]:
+    """Each column's value, or None with the reason it is not known.
+
+    `income` is the figure the report's key-years table prints: wages after
+    pre-tax savings, plus Social Security, plus RMDs. `shortfall` is the
+    spending, IRMAA, or lost subsidy no account could pay that year.
+    `medicaid` is True in a gap year where the lost subsidy is not counted,
+    because the no-conversion plan would be on Medicaid.
+    """
     irmaa_reason = ("IRMAA is not known: the income from two years before, or "
                     "the tier list it needs, is missing")
     aca_reason = ("no ACA subsidy figure this year: nobody is in a gap year, "
                   "or income is under the poverty line")
+    medicaid_reason = ("not counted: the state expanded Medicaid and the "
+                       "no-conversion plan is under the poverty line, so it "
+                       "would be on Medicaid")
+    if medicaid:
+        aca = (None, medicaid_reason)
+    else:
+        aca = (lost, aca_reason if lost is None else None)
+    inc = row.income
     return {
+        "income": (inc.wages + inc.social_security + inc.rmd, None),
+        "rmd": (inc.rmd, None),
+        "penalty": (row.tax.penalty, None),
+        "shortfall": (row.tax.shortfall, None),
         "conversion": (row.tax.conversion, None),
         "federal_tax": (row.tax.federal_tax, None),
         "state_tax": (row.tax.state_tax, None),
         "irmaa": (row.irmaa, irmaa_reason if row.irmaa is None else None),
-        "aca_lost": (lost, aca_reason if lost is None else None),
+        "aca_lost": aca,
         "traditional_end": (sum(row.traditional_end.values()), None),
         "roth_end": (sum(row.roth_end.values()), None),
         "taxable_end": (row.taxable_end, None),
@@ -428,8 +449,10 @@ def retirement_tax_plan(data: dict) -> list[T.MetricObservation]:
     for result in comp.results:
         plan = result.projection.plan
         rows = result.projection.rows
+        medicaid = set(result.medicaid_years)
         for row, lost in zip(rows, result.aca_lost):
-            values = _plan_row_values(row, lost)
+            values = _plan_row_values(row, lost,
+                                      row.income.year in medicaid)
             for column in RETIREMENT_PLAN_COLUMNS:
                 value, reason = values[column]
                 add(column, plan, row.income.year, value, reason)

@@ -388,10 +388,18 @@ EARLY_REDUCTION_BEYOND = 0.05
 
 
 def benefit_multiplier(claim_age: float, full_age: float) -> float:
-    """Benefit relative to the full-retirement-age amount."""
-    if claim_age >= full_age:
-        return 1 + DELAYED_CREDIT_PER_YEAR * min(claim_age - full_age, 70 - full_age)
-    early = full_age - claim_age
+    """Benefit relative to the full-retirement-age amount.
+
+    Ages are in years and may be fractions, such as a full retirement age of
+    66 and 8 months (66.6667). The gap is rounded to whole months, as SSA
+    counts it, so 66.6667 does not leave a small float error. Whole-year
+    ages give the same result as before.
+    """
+    late_months = round(12 * (claim_age - full_age))
+    if late_months >= 0:
+        cap_months = round(12 * (70 - full_age))
+        return 1 + DELAYED_CREDIT_PER_YEAR * (min(late_months, cap_months) / 12)
+    early = -late_months / 12
     first = min(early, 3.0)
     beyond = max(0.0, early - 3.0)
     return 1 - (first * EARLY_REDUCTION_FIRST_3Y + beyond * EARLY_REDUCTION_BEYOND)

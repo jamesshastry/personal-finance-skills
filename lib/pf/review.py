@@ -1211,7 +1211,7 @@ def _roth_conversion_window(data: dict) -> "Outcome":
     return ok(skill, "No conversion window at these ages")
 
 
-# retirement-tax-plan: mirrors run.py build() calling _rtp_inputs.from_facts and _rtp.compare; optimise when a conversion plan wins, because the gain is a lifetime figure left to heirs, not dollars per year, and nothing expires; optimise also when from_facts names missing conditional fields, the same stop the runner makes; ok when no conversion plan beats doing nothing or all four plans are the same.
+# retirement-tax-plan: mirrors run.py build() calling _rtp_inputs.from_facts and _rtp.compare; optimise when a conversion plan wins, because the gain is a lifetime figure left to heirs, not dollars per year, and nothing expires; optimise when money runs out even in the best plan, because unpaid spending is a lifetime total, not a yearly price, and no deadline applies; optimise also when from_facts names missing conditional fields, the same stop the runner makes; ok when no conversion plan beats doing nothing or all four plans are the same.
 def _retirement_tax_plan(data: dict) -> "Outcome":
     skill = "retirement-tax-plan"
     inp = _rtp_inputs.from_facts(data)
@@ -1220,12 +1220,18 @@ def _retirement_tax_plan(data: dict) -> "Outcome":
                    "Retirement tax plan cannot run yet: needed facts are missing",
                    TIER_OPTIMISE, detail="Add: " + ", ".join(inp) + ".")
     comp = _rtp.compare(inp)
-    if comp.identical:
+    by_plan = {r.projection.plan: r for r in comp.results}
+    best = by_plan[comp.ranked[0]]
+    if best.unpaid_spending > 0:
+        out = act(skill,
+                  f"Money runs out in every retirement tax plan: even the best leaves {_money(best.unpaid_spending)} of spending unpaid, from {best.first_shortfall_year}",
+                  TIER_OPTIMISE,
+                  detail="Plans are ranked by spending left unpaid first, then by money left to heirs after tax.")
+    elif comp.identical:
         out = ok(skill, "All four conversion plans are the same: there is no traditional money to convert")
     elif comp.ranked[0] == _rtp.BASE_PLAN:
         out = ok(skill, "No conversion plan leaves more to heirs after tax than doing nothing")
     else:
-        by_plan = {r.projection.plan: r for r in comp.results}
         winner = comp.ranked[0]
         more = (by_plan[winner].after_tax_to_heirs
                 - by_plan[_rtp.BASE_PLAN].after_tax_to_heirs)

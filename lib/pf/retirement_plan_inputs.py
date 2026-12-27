@@ -7,6 +7,10 @@ zero.
 Filing status comes only from whether a `spouse` member exists. Married filing
 separately is not supported.
 
+A full retirement age may be a fraction of a year, such as 66.5 or 66 and
+8 months (66.6667). It is never looked up here by hand: it comes from the
+facts file or from `limits.retirement_ages`.
+
 No clock is read. The first year is the year of `meta.as_of`.
 """
 
@@ -27,6 +31,10 @@ SHARE_TOLERANCE = 1e-6
 MEDICARE_AGE = 65
 FIRST_RMD_BIRTH_YEAR = 1951   # earlier birth years have a different RMD age
 DEPENDENT_ROLES = ("dependent",)
+#: A dependent counts as a child (for the surviving-spouse status and the ACA
+#: household) only while younger than this at the end of the year. The rule
+#: for full-time students is left out.
+CHILD_AGE_LIMIT = 19
 # Cash is not an account type. Cash rows are `taxable` rows with
 # `asset_class: cash`, so taxable money is every `taxable` row.
 TAXABLE_TYPE = "taxable"
@@ -44,6 +52,12 @@ class Person:
     claim_age: int
     ss_annual: float          # today's dollars per year from claim_age
     rmd_age: int
+    #: The spousal top-up, in today's dollars per year: the spousal amount
+    #: less the spouse's own benefit. It is paid from `ss_topup_start_year`,
+    #: the later of the spouse's and the worker's claim years. 0 when there
+    #: is none.
+    ss_topup_annual: float = 0.0
+    ss_topup_start_year: int | None = None
 
 
 @dataclass(frozen=True)
@@ -58,8 +72,7 @@ class Inputs:
     as_of_year: int
     people: tuple[Person, ...]          # primary first
     married: bool
-    dependent_birth_years: tuple[int, ...]
-    household_size: int
+    dependent_birth_years: tuple[int, ...]   # each counts while under 19
     spending: float
     taxable: float                      # taxable + cash rows
     traditional: dict[str, float]       # owner id -> balance
@@ -103,6 +116,16 @@ def _section(data: dict, name: str) -> dict:
 def _key_int(key: Any) -> int | None:
     try:
         return int(str(key).strip())
+    except ValueError:
+        return None
+
+
+def _key_num(key: Any) -> float | None:
+    """A statement age key as a number. 66.5 and "66.5" both work."""
+    if isinstance(key, bool):
+        return None
+    try:
+        return float(str(key).strip())
     except ValueError:
         return None
 
@@ -225,8 +248,10 @@ def from_facts(data: dict) -> Inputs | list[str]:
     if not isinstance(monthly_raw, dict) or not monthly_raw:
         need("social_security.retirement_monthly")
         monthly_raw = {}
-    monthly = {_key_int(k): _num(v) for k, v in monthly_raw.items()
-               if _key_int(k) is not None}
+    # Keys are claim ages. A key may be a fraction, such as a full
+    # retirement age of 66.5. 67 and 67.0 are the same key.
+    monthly = {_key_num(k): _num(v) for k, v in monthly_raw.items()
+               if _key_num(k) is not None}
 
     claim_age = _int(retirement.get("ss_claim_age"))
     if claim_age is None:
@@ -235,8 +260,12 @@ def from_facts(data: dict) -> Inputs | list[str]:
     if retire_age is None:
         need("retirement.planned_retirement_age")
 
-    spouse_retire = spouse_claim = spouse_monthly = None
+    spouse_retire = spouse_claim = spouse_monthly = spouse_fra_given = None
     if married:
+        if plan.get("spouse_full_retirement_age") is not None:
+            spouse_fra_given = _num(plan.get("spouse_full_retirement_age"))
+            if spouse_fra_given is None:
+                need("retirement_tax_plan.spouse_full_retirement_age")
         spouse_retire = _int(plan.get("spouse_retirement_age"))
         if spouse_retire is None:
             need("retirement_tax_plan.spouse_retirement_age")
@@ -250,7 +279,8 @@ def from_facts(data: dict) -> Inputs | list[str]:
     gap_people: list[dict] = []
 
     def build(i: int | None, retirement_age: int | None,
-              claim: int | None, annual_ss: float | None) -> None:
+              claim: int | None, annual_ss: float | None,
+              topup: float = 0.0, topup_year: int | None = None) -> None:
         if i is None:
             return
         pid = member_ids[i]
@@ -263,7 +293,7 @@ def from_facts(data: dict) -> Inputs | list[str]:
                 or annual_ss is None or wage is None or not ages.known):
             return
         people.append(Person(pid, by, retirement_age, wage, claim,
-                             annual_ss, ages.rmd_age))
+                             annual_ss, ages.rmd_age, topup, topup_year))
         gap_people.append({"birth_year": by, "retirement_age": retirement_age})
 
     # Primary benefit.
@@ -273,13 +303,16 @@ def from_facts(data: dict) -> Inputs | list[str]:
         if direct is not None:
             primary_ss = 12 * direct
         else:
-            fra = _int(ss.get("full_retirement_age"))
-            if fra is None:
+            raw_fra = ss.get("full_retirement_age")
+            fra = _num(raw_fra)
+            if raw_fra is not None and fra is None:
+                need("social_security.full_retirement_age")   # not a number
+            elif fra is None:
                 by = _int(members[primary_i].get("birth_year"))
                 fra = _limits.retirement_ages(by).ss_full
-            if fra is None:
-                need("social_security.full_retirement_age")
-            else:
+                if fra is None:
+                    need("social_security.full_retirement_age")
+            if fra is not None:
                 fra_monthly = monthly.get(fra)
                 if fra_monthly is None:
                     need("social_security.retirement_monthly")
@@ -291,27 +324,38 @@ def from_facts(data: dict) -> Inputs | list[str]:
     # Spouse benefit.
     spouse_ss = None
     spouse_basis = None
+    topup, topup_year = 0.0, None
+    sby = None if spouse_i is None else _int(members[spouse_i].get("birth_year"))
     if spouse_i is not None and spouse_claim is not None \
-            and spouse_monthly is not None:
-        sby = _int(members[spouse_i].get("birth_year"))
-        sfra = _limits.retirement_ages(sby).ss_full
+            and spouse_monthly is not None and sby is not None:
+        sfra = (spouse_fra_given if spouse_fra_given is not None
+                else _limits.retirement_ages(sby).ss_full)
         if sfra is None:
-            need(f"household.members[{spouse_i}].birth_year")
+            if plan.get("spouse_full_retirement_age") is None:
+                need("retirement_tax_plan.spouse_full_retirement_age")
         else:
-            # The larger of the spouse's own benefit and the spousal benefit.
-            # The spousal part is taken from the spouse's claim age, even if
-            # the worker has not filed yet. The earnings test is ignored.
-            own = 12 * spouse_monthly * _ret.benefit_multiplier(
+            # The spouse's own benefit is paid from the spouse's claim year.
+            # The spousal top-up (the spousal amount less the own benefit)
+            # starts only once the worker has filed too. It is cut for the
+            # spouse's age in the year it starts. The earnings test is
+            # ignored.
+            spouse_ss = 12 * spouse_monthly * _ret.benefit_multiplier(
                 spouse_claim, sfra)
             pia = _ssa.worker_pia_from_statement(ss)
+            pby = (None if primary_i is None
+                   else _int(members[primary_i].get("birth_year")))
             if pia is None:
-                spouse_ss, spouse_basis = own, "own_unchecked"
-            else:
+                spouse_basis = "own_unchecked"
+            elif pby is not None and claim_age is not None:
+                start = max(sby + spouse_claim, pby + claim_age)
                 spousal = (12 * _ssa.SPOUSAL_SHARE_OF_PIA * pia
-                           * _ssa.spousal_factor(spouse_claim, sfra))
-                spouse_ss = max(own, spousal)
-                spouse_basis = "spousal" if spousal > own else "own"
-    build(spouse_i, spouse_retire, spouse_claim, spouse_ss)
+                           * _ssa.spousal_factor(start - sby, sfra))
+                if spousal > spouse_ss:
+                    topup, topup_year = spousal - spouse_ss, start
+                    spouse_basis = "spousal"
+                else:
+                    spouse_basis = "own"
+    build(spouse_i, spouse_retire, spouse_claim, spouse_ss, topup, topup_year)
 
     # ── balance sheet ──────────────────────────────────────────────────
     rows = household.get("balance_sheet")
@@ -368,6 +412,9 @@ def from_facts(data: dict) -> Inputs | list[str]:
             if share is None:
                 need(f"retirement_tax_plan.savings_split[{j}].share")
                 bad = True
+            elif share < 0:
+                need("retirement_tax_plan.savings_split")   # a negative share
+                bad = True
             if not bad:
                 shares.append(SavingsShare(str(owner), kind, share))
         if not bad and abs(sum(s.share for s in shares) - 1.0) > SHARE_TOLERANCE:
@@ -379,7 +426,8 @@ def from_facts(data: dict) -> Inputs | list[str]:
         fd = plan.get("first_death")
         if fd == NOT_MODELLED:
             first_death = None
-        elif isinstance(fd, dict) and str(fd.get("member")) in member_ids \
+        elif isinstance(fd, dict) and str(fd.get("member")) in [
+                member_ids[i] for i in (primary_i, spouse_i) if i is not None] \
                 and _int(fd.get("age")) is not None:
             first_death = (str(fd["member"]), _int(fd["age"]))
             # A death year before the first year cannot be modelled.
@@ -428,7 +476,6 @@ def from_facts(data: dict) -> Inputs | list[str]:
         people=tuple(people),
         married=married,
         dependent_birth_years=tuple(dependent_years),
-        household_size=len(members),
         spending=spending,
         taxable=taxable,
         traditional=traditional,

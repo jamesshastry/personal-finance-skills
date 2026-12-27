@@ -117,11 +117,12 @@ These are the years a plan crosses an IRMAA tier or the ACA subsidy limit. Going
 - Savings come out of wages. The pre-tax share lowers taxable wages. Each share stops when its owner retires.
 - Spending and tax are paid from taxable money first, then traditional, then Roth. Taxable money is the taxable and cash rows. HSA and education accounts are not used.
 - Known IRMAA and any ACA subsidy lost against the no-conversion plan are paid out of the household's money each year.
+- The ACA household is the living adults plus the dependents under 19 in that year.
 - p2's Social Security is $18,000 a year from age 67. This is p2's own benefit. It is at least as large as the spousal amount.
 - p1 dies at age 82, in 2040. p2 files jointly that year. From 2041, p2 files as single.
 - The survivor keeps the larger of the two Social Security benefits. This ignores the cut for a survivor who is under full retirement age. All accounts pass to the survivor.
 
-**Left out:** capital gains on taxable withdrawals; tax each year on dividends and interest; the 3.8% tax on investment income; Roth five-year rules; state rules that exempt Social Security or retirement income; ACA premiums that rise with age; Medicaid; gifts to charity made straight from an IRA; and the timing of heirs' 10-year payout. The spousal top-up starts at the spouse's claim age, even if the worker has not filed yet. The earnings test (benefits held back while a person under full retirement age still works) is ignored. Married filing separately is not supported.
+**Left out:** capital gains on taxable withdrawals; tax each year on dividends and interest; the 3.8% tax on investment income; Roth five-year rules; state rules that exempt Social Security or retirement income; ACA premiums that rise with age; Medicaid; gifts to charity made straight from an IRA; the timing of heirs' 10-year payout; and the rule that lets a full-time student count as a child after 18. The earnings test (benefits held back while a person under full retirement age still works) is ignored. Married filing separately is not supported.
 
 The skill does not search for the best amount to convert each year. The best path may sit between two plans.
 

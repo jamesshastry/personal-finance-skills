@@ -35,7 +35,7 @@ def household(*people, as_of=2026, spending=0.0, taxable=0.0, traditional=None,
     ids = [p.id for p in people]
     return I.Inputs(
         as_of_year=as_of, people=people, married=len(people) == 2,
-        dependent_birth_years=(), household_size=len(people),
+        dependent_birth_years=(),
         spending=spending, taxable=taxable,
         traditional={i: 0.0 for i in ids} | (traditional or {}),
         roth={i: 0.0 for i in ids} | (roth or {}),
@@ -310,3 +310,73 @@ def test_key_years_keep_rmd_year_for_a_pre_tax_saver(older_inputs):
                   savings_split=(I.SavingsShare("p2", "tax_deferred", 1.0),))
     years = C.key_years(inp, C.compare(inp).results[0])
     assert 2037 in years
+
+
+# ── money running out comes before money left to heirs ─────────────────
+
+
+def _fake(plan, heirs, unpaid):
+    from types import SimpleNamespace
+    return SimpleNamespace(projection=SimpleNamespace(plan=plan),
+                           after_tax_to_heirs=heirs, unpaid_spending=unpaid)
+
+
+def test_rank_puts_least_unpaid_spending_first():
+    # fill_12 leaves more to heirs but leaves spending unpaid.
+    results = (_fake("none", 100.0, 0.0), _fake("fill_12", 500.0, 2_000.0),
+               _fake("fill_22", 50.0, 0.0), _fake("fill_24", 900.0, 9_000.0))
+    assert C._rank(results) == ("none", "fill_22", "fill_12", "fill_24")
+
+
+def test_unpaid_spending_and_first_shortfall_year():
+    # Aged 70, spends 60_000 a year from 100_000 of taxable money and a
+    # traditional IRA of 100_000. Money runs out in every plan.
+    inp = household(person("a", 1956, retire=65), taxable=100_000,
+                    traditional={"a": 100_000}, spending=60_000)
+    cmp = C.compare(inp)
+    for r in cmp.results:
+        rows = r.projection.rows
+        assert r.unpaid_spending == pytest.approx(
+            sum(row.tax.shortfall for row in rows))
+        assert r.unpaid_spending > 0
+        assert r.first_shortfall_year == next(
+            row.income.year for row in rows if row.tax.shortfall > 0)
+    unpaid = [by_plan(cmp)[p].unpaid_spending for p in cmp.ranked]
+    assert [round(u) for u in unpaid] == sorted(round(u) for u in unpaid)
+    assert cmp.findings[0].startswith("Money runs out in every plan.")
+
+
+def test_no_shortfall_gives_zero_unpaid_and_no_year():
+    r = C.compare(big_trad()).results[0]
+    assert r.unpaid_spending == 0 and r.first_shortfall_year is None
+
+
+def test_sensitivity_uses_the_same_ranking():
+    inp = household(person("a", 1956, retire=65), taxable=100_000,
+                    traditional={"a": 100_000}, spending=60_000)
+    for growth, heirs, winner in C.sensitivity(inp, 0.0):
+        case = replace(inp, real_growth=growth, heirs_rate=heirs)
+        results = C.compare(case).results
+        least = min(round(r.unpaid_spending) for r in results)
+        assert round(by_plan(C.compare(case))[winner].unpaid_spending) == least
+
+
+# ── Medicaid in an expansion state ────────────────────────────────────
+
+
+def medicaid_household(expansion: bool):
+    """Aged 62, retired at 60, no income in the no-conversion plan."""
+    return replace(
+        household(person("p1", 1964, retire=60, claim=70),
+                  taxable=1_000_000, traditional={"p1": 1_000_000}),
+        aca=replace(ACA, medicaid_expansion_state=expansion))
+
+
+def test_medicaid_years_in_an_expansion_state():
+    for r in C.compare(medicaid_household(True)).results:
+        assert r.medicaid_years == (2026, 2027, 2028)
+
+
+def test_no_medicaid_years_outside_an_expansion_state():
+    for r in C.compare(medicaid_household(False)).results:
+        assert r.medicaid_years == ()

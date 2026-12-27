@@ -2,14 +2,14 @@
 
 ## Summary
 
-**The fill-to-12% plan leaves the most to heirs after tax: $629,147 more than the no-conversion plan.**
+**The fill-to-12% plan leaves the most to heirs after tax: $659,798 more than the no-conversion plan.**
 
 Money left to heirs after tax is taxable + Roth + traditional × (1 − 24%), at the end of 2082. Spending is the same in every plan: $96,000 a year.
 
 | Rank | Plan | Left to heirs after tax | Lifetime tax | Lifetime IRMAA | ACA subsidy lost | Heirs' tax |
 |---|---|---|---|---|---|---|
 | 1 | **fill_12** | $6,291,233 | $512,956 | $0 | $0 | $0 |
-| 2 | none | $5,662,086 | $908,506 | $42,348 | $0 | $322,965 |
+| 2 | none | $5,631,436 | $928,027 | $42,348 | $0 | $322,965 |
 | 3 | fill_22 | $5,557,293 | $487,973 | $0 | $0 | $0 |
 | 4 | fill_24 | $5,521,354 | $487,311 | $0 | $0 | $0 |
 
@@ -59,8 +59,8 @@ When the no-conversion plan's income is under the poverty line, the skill has no
 | 2052 | a1 67, a2 65 | joint | $38,400 | $0 | $0 | $0 | $0 | — | $0 | $2,051,757 | $176,691 | $729,431 |
 | 2060 | a1 75, a2 73 | joint | $167,355 | $0 | $16,531 | $0 | $0 | — | $109,755 | $2,693,826 | $241,814 | $700,973 |
 | 2070 | a1 85, a2 83 | joint | $208,632 | $0 | $25,612 | $0 | $0 | — | $151,032 | $2,356,101 | $357,944 | $1,925,724 |
-| 2073 | a2 86 | single | $186,221 | $0 | $31,553 | $0 | $4,235 | — | $147,821 | $2,183,020 | $402,638 | $2,364,180 |
-| 2082 | a2 95 | single | $202,189 | $0 | $35,385 | $0 | $4,235 | — | $163,789 | $1,345,690 | $573,079 | $4,066,283 |
+| 2071 | a2 84 | single | $178,644 | $0 | $29,734 | $0 | $0 | — | $140,244 | $2,304,491 | $372,261 | $2,057,780 |
+| 2082 | a2 95 | single | $202,189 | $0 | $35,385 | $0 | $4,235 | — | $163,789 | $1,345,690 | $573,079 | $4,035,633 |
 
 ### fill_12
 
@@ -74,7 +74,7 @@ When the no-conversion plan's income is under the poverty line, the skill has no
 | 2052 | a1 67, a2 65 | joint | $38,400 | $103,660 | $11,600 | $0 | $0 | — | $0 | $804,118 | $1,424,330 | $618,271 |
 | 2060 | a1 75, a2 73 | joint | $70,578 | $74,362 | $11,600 | $0 | $0 | — | $12,978 | $241,195 | $2,795,093 | $354,227 |
 | 2070 | a1 85, a2 83 | joint | $57,600 | $0 | $0 | $0 | $0 | — | $0 | $0 | $4,464,737 | $26,952 |
-| 2073 | a2 86 | single | $38,400 | $0 | $0 | $0 | $0 | — | $0 | $0 | $4,865,543 | $0 |
+| 2071 | a2 84 | single | $38,400 | $0 | $0 | $0 | $0 | — | $0 | $0 | $4,611,453 | $0 |
 | 2082 | a2 95 | single | $38,400 | $0 | $0 | $0 | $0 | — | $0 | $0 | $6,291,233 | $0 |
 
 ### fill_22
@@ -82,14 +82,14 @@ When the no-conversion plan's income is under the poverty line, the skill has no
 | Year | Ages | Filing | Income | Conversion | Federal tax | State tax | IRMAA | ACA subsidy lost | RMD | Traditional | Roth | Taxable |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | 2026 | a1 41, a2 39 | joint | $150,600 | $93,000 | $35,932 | $0 | $0 | — | $0 | $256,256 | $101,088 | $103,447 |
-| 2045 | a1 60, a2 58 | joint | $0 | $30,576 | $0 | $0 | $0 | — | $0 | $0 | $1,689,237 | $791,384 |
+| 2045 | a1 60, a2 58 | joint | $0 | $30,576 | $0 | $0 | $0 | $0 | $0 | $0 | $1,689,237 | $791,384 |
 | 2047 | a1 62, a2 60 | joint | $0 | $0 | $0 | $0 | $0 | — | $0 | $0 | $1,831,622 | $647,744 |
 | 2048 | a1 63, a2 61 | joint | $0 | $0 | $0 | $0 | $0 | — | $0 | $0 | $1,904,887 | $573,814 |
 | 2050 | a1 65, a2 63 | joint | $0 | $0 | $0 | $0 | $0 | — | $0 | $0 | $2,060,325 | $416,964 |
 | 2052 | a1 67, a2 65 | joint | $38,400 | $0 | $0 | $0 | $0 | — | $0 | $0 | $2,228,448 | $287,250 |
 | 2060 | a1 75, a2 73 | joint | $57,600 | $0 | $0 | $0 | $0 | — | $0 | $0 | $3,048,651 | $0 |
 | 2070 | a1 85, a2 83 | joint | $57,600 | $0 | $0 | $0 | $0 | — | $0 | $0 | $4,033,272 | $0 |
-| 2073 | a2 86 | single | $38,400 | $0 | $0 | $0 | $0 | — | $0 | $0 | $4,349,887 | $0 |
+| 2071 | a2 84 | single | $38,400 | $0 | $0 | $0 | $0 | — | $0 | $0 | $4,134,699 | $0 |
 | 2082 | a2 95 | single | $38,400 | $0 | $0 | $0 | $0 | — | $0 | $0 | $5,557,293 | $0 |
 
 ### fill_24
@@ -97,14 +97,14 @@ When the no-conversion plan's income is under the poverty line, the skill has no
 | Year | Ages | Filing | Income | Conversion | Federal tax | State tax | IRMAA | ACA subsidy lost | RMD | Traditional | Roth | Taxable |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | 2026 | a1 41, a2 39 | joint | $150,600 | $285,150 | $82,048 | $0 | $0 | — | $0 | $56,420 | $300,924 | $55,486 |
-| 2045 | a1 60, a2 58 | joint | $0 | $30,576 | $0 | $0 | $0 | — | $0 | $0 | $1,689,237 | $782,963 |
+| 2045 | a1 60, a2 58 | joint | $0 | $30,576 | $0 | $0 | $0 | $0 | $0 | $0 | $1,689,237 | $782,963 |
 | 2047 | a1 62, a2 60 | joint | $0 | $0 | $0 | $0 | $0 | — | $0 | $0 | $1,831,622 | $638,637 |
 | 2048 | a1 63, a2 61 | joint | $0 | $0 | $0 | $0 | $0 | — | $0 | $0 | $1,904,887 | $564,342 |
 | 2050 | a1 65, a2 63 | joint | $0 | $0 | $0 | $0 | $0 | — | $0 | $0 | $2,060,325 | $406,719 |
 | 2052 | a1 67, a2 65 | joint | $38,400 | $0 | $0 | $0 | $0 | — | $0 | $0 | $2,228,448 | $276,170 |
 | 2060 | a1 75, a2 73 | joint | $57,600 | $0 | $0 | $0 | $0 | — | $0 | $0 | $3,033,486 | $0 |
 | 2070 | a1 85, a2 83 | joint | $57,600 | $0 | $0 | $0 | $0 | — | $0 | $0 | $4,010,825 | $0 |
-| 2073 | a2 86 | single | $38,400 | $0 | $0 | $0 | $0 | — | $0 | $0 | $4,324,636 | $0 |
+| 2071 | a2 84 | single | $38,400 | $0 | $0 | $0 | $0 | — | $0 | $0 | $4,111,354 | $0 |
 | 2082 | a2 95 | single | $38,400 | $0 | $0 | $0 | $0 | — | $0 | $0 | $5,521,354 | $0 |
 
 ## Flagged years
@@ -129,11 +129,12 @@ These are the years a plan crosses an IRMAA tier or the ACA subsidy limit. Going
 - Savings come out of wages. The pre-tax share lowers taxable wages. Each share stops when its owner retires.
 - Spending and tax are paid from taxable money first, then traditional, then Roth. Taxable money is the taxable and cash rows. HSA and education accounts are not used.
 - Known IRMAA and any ACA subsidy lost against the no-conversion plan are paid out of the household's money each year.
-- a2's Social Security is $19,200 a year from age 67. This is the spousal amount: half of a1's full benefit, cut if claimed before full retirement age. It is larger than a2's own benefit.
-- a1 dies at age 85, in 2070. a2 files jointly that year. A dependent is listed, so a2 then files as a qualifying surviving spouse for 2 years. That status keeps the joint tax brackets. The skill does not check the child's age. From 2073, a2 files as single.
+- The ACA household is the living adults plus the dependents under 19 in that year.
+- a2's own Social Security is $4,800 a year from age 67. A spousal top-up of $14,400 a year is added from 2054, once both a2 and a1 have filed. Together they make the spousal amount: half of a1's full benefit, cut if it starts before a2's full retirement age.
+- a1 dies at age 85, in 2070. a2 files jointly that year. No dependent is under 19 by then, so from 2071, a2 files as single. A dependent counts as a child only while under 19 at the end of the year.
 - The survivor keeps the larger of the two Social Security benefits. This ignores the cut for a survivor who is under full retirement age. All accounts pass to the survivor.
 
-**Left out:** capital gains on taxable withdrawals; tax each year on dividends and interest; the 3.8% tax on investment income; Roth five-year rules; state rules that exempt Social Security or retirement income; ACA premiums that rise with age; Medicaid; gifts to charity made straight from an IRA; and the timing of heirs' 10-year payout. The spousal top-up starts at the spouse's claim age, even if the worker has not filed yet. The earnings test (benefits held back while a person under full retirement age still works) is ignored. Married filing separately is not supported.
+**Left out:** capital gains on taxable withdrawals; tax each year on dividends and interest; the 3.8% tax on investment income; Roth five-year rules; state rules that exempt Social Security or retirement income; ACA premiums that rise with age; Medicaid; gifts to charity made straight from an IRA; the timing of heirs' 10-year payout; and the rule that lets a full-time student count as a child after 18. The earnings test (benefits held back while a person under full retirement age still works) is ignored. Married filing separately is not supported.
 
 The skill does not search for the best amount to convert each year. The best path may sit between two plans.
 

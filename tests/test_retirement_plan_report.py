@@ -208,8 +208,9 @@ def test_structured_output_has_every_row(tmp_path):
     assert {m["scenario"] for m in metrics} == set(PLANS)
     years = list(range(2026, 2058))
     for plan in PLANS:
-        for column in ("conversion", "federal_tax", "state_tax", "irmaa",
-                       "aca_lost", "traditional_end", "roth_end",
+        for column in ("income", "rmd", "conversion", "federal_tax",
+                       "state_tax", "penalty", "irmaa", "aca_lost",
+                       "shortfall", "traditional_end", "roth_end",
                        "taxable_end"):
             got = sorted(int(m["effective_date"][:4]) for m in metrics
                          if m["scenario"] == plan
@@ -229,8 +230,9 @@ def test_example_spouse_gets_the_spousal_amount():
     p = run(EXAMPLE)
     assert p.returncode == 0, p.stderr
     basis = section(p.stdout, "Basis and limits")
-    assert "a2's Social Security is $19,200 a year from age 67" in basis
-    assert "This is the spousal amount" in basis
+    assert "a2's own Social Security is $4,800 a year from age 67" in basis
+    assert "A spousal top-up of $14,400 a year is added from 2054" in basis
+    assert "the spousal amount" in basis
 
 
 def test_unknown_worker_pia_says_the_top_up_was_not_checked(tmp_path):
@@ -293,3 +295,131 @@ def test_social_security_timing_still_names_the_threshold_with_no_spouse_figure(
         cwd=ROOT, capture_output=True, text=True, timeout=120)
     assert p.returncode == 0, p.stderr
     assert "spouse_own_projected_monthly` to test it" in p.stdout
+
+
+# ── final review fixes ───────────────────────────────────────────────────
+
+
+@pytest.fixture(scope="module")
+def broke_report(tmp_path_factory) -> str:
+    data = older()
+    data["household"]["annual_spending"] = 200000
+    p = run(write(tmp_path_factory.mktemp("broke"), data))
+    assert p.returncode == 0, p.stderr
+    return p.stdout
+
+
+def test_unpaid_spending_is_shown_when_money_runs_out(broke_report):
+    summary = section(broke_report, "Summary")
+    assert "Unpaid spending" in summary
+    assert "Money runs out" in summary
+    assert "Spending is the same in every plan" not in summary
+    assert "could not be fully paid" in summary
+    assert "No conversion plan beats doing nothing" not in summary
+
+
+def test_summary_without_shortfall_has_no_unpaid_column(older_couple_report):
+    summary = section(older_couple_report, "Summary")
+    assert "Unpaid spending" not in summary
+    assert "Spending is the same in every plan" in summary
+
+
+def test_review_acts_when_the_best_plan_leaves_spending_unpaid():
+    from pf import review
+    data = older()
+    data["household"]["annual_spending"] = 200000
+    out = review._retirement_tax_plan(data)
+    assert out.status != "ok"
+    assert "unpaid" in out.headline.lower()
+
+
+def test_first_death_naming_a_dependent_stops_cleanly(tmp_path):
+    data = older()
+    data["household"]["members"].append(
+        {"id": "k1", "role": "dependent", "birth_year": 2010})
+    data["retirement_tax_plan"]["first_death"] = {"member": "k1", "age": 80}
+    p = run(write(tmp_path, data))
+    assert p.returncode == 1
+    assert "Traceback" not in p.stderr
+    assert "`retirement_tax_plan.first_death`" in p.stdout
+
+
+def test_qss_text_states_the_under_19_rule(tmp_path):
+    data = older()
+    data["household"]["members"].append(
+        {"id": "k1", "role": "dependent", "birth_year": 2030})
+    p = run(write(tmp_path, data))
+    assert p.returncode == 0, p.stderr
+    basis = section(p.stdout, "Basis and limits")
+    assert "under 19" in basis
+    assert "does not check the child's age" not in basis
+
+
+def test_irmaa_unknown_note_is_printed_once(tmp_path):
+    data = older()
+    data["retirement_tax_plan"].pop("prior_irmaa_magi")
+    p = run(write(tmp_path, data))
+    assert p.returncode == 0, p.stderr
+    assert p.stdout.count("IRMAA is not known for") == 1
+    assert "IRMAA is not known for" in section(p.stdout, "Summary")
+    assert "prior_irmaa_magi" in section(p.stdout, "Basis and limits")
+
+
+def test_single_filer_left_out_does_not_mention_the_spousal_top_up(tmp_path):
+    data = older()
+    data["household"]["members"] = [
+        m for m in data["household"]["members"] if m["id"] == "p1"]
+    data["household"]["balance_sheet"] = [
+        r for r in data["household"]["balance_sheet"] if r.get("owner") != "p2"]
+    plan = data["retirement_tax_plan"]
+    for k in ("spouse_retirement_age", "spouse_claim_age", "first_death"):
+        plan.pop(k)
+    plan["wages_by_member"] = {"p1": 100000}
+    plan["savings_split"] = [
+        {"owner": "p1", "account_type": "tax_deferred", "share": 1.0}]
+    p = run(write(tmp_path, data))
+    assert p.returncode == 0, p.stderr
+    assert "spousal" not in section(p.stdout, "Basis and limits")
+
+
+def test_medicaid_years_are_not_counted_in_an_expansion_state(tmp_path):
+    # Both are aged 64 and retired in 2026, with no wages and no Social
+    # Security yet. In the no-conversion plan, income is under the poverty
+    # line in 2026, the one gap year.
+    data = older()
+    data["assumptions"]["medicaid_expansion_state"] = True
+    data["household"]["members"][0]["birth_year"] = 1962
+    data["retirement"]["planned_retirement_age"] = 60
+    p = run(write(tmp_path, data))
+    assert p.returncode == 0, p.stderr
+    summary = section(p.stdout, "Summary")
+    assert "would be on Medicaid" in summary
+    keys = section(p.stdout, "Key years")
+    rows_2026 = [l for l in keys.splitlines() if l.startswith("| 2026")]
+    assert len(rows_2026) == 4
+    assert all("not counted" in l for l in rows_2026)
+
+
+def test_spousal_top_up_start_year_is_said(tmp_path):
+    data = older()
+    data["social_security"]["spouse_own_projected_monthly"] = 400
+    data["retirement_tax_plan"]["spouse_claim_age"] = 62
+    p = run(write(tmp_path, data))
+    assert p.returncode == 0, p.stderr
+    basis = section(p.stdout, "Basis and limits")
+    assert "added from 2028" in basis
+    assert "even if the worker has not filed yet" not in p.stdout
+
+
+def test_winner_that_pays_all_spending_is_said_when_others_run_out(tmp_path):
+    # At 112,500 a year the fill_12 plan pays everything; the others do not.
+    data = older()
+    data["household"]["annual_spending"] = 112500
+    p = run(write(tmp_path, data))
+    assert p.returncode == 0, p.stderr
+    summary = section(p.stdout, "Summary")
+    assert ("The fill-to-12% plan pays all spending and leaves the most to "
+            "heirs after tax." in summary)
+    assert "Unpaid spending" in summary
+    first = next(l for l in summary.splitlines() if l.startswith("| 1 |"))
+    assert "| $0 | never |" in first

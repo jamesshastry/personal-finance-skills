@@ -57,7 +57,7 @@ def test_values_are_read_from_the_right_fields(older_couple):
     assert inp.taxable == 250000          # taxable and cash rows, not the HSA
     assert inp.traditional == {"p1": 600000, "p2": 400000}
     assert inp.roth == {"p1": 100000, "p2": 50000}
-    assert inp.household_size == 2 and inp.dependent_birth_years == ()
+    assert inp.dependent_birth_years == ()
     assert inp.spending == 80000 and inp.heirs_rate == 0.24
     assert inp.prior_irmaa_magi == {2024: 60000, 2025: 70000}
     assert len(inp.irmaa_joint) == 3 and len(inp.irmaa_single) == 3
@@ -79,7 +79,7 @@ def test_dependents_are_counted(older_couple):
     older_couple["household"]["members"].append(
         {"id": "c1", "role": "dependent", "birth_year": 2015})
     inp = I.from_facts(older_couple)
-    assert inp.household_size == 3 and inp.dependent_birth_years == (2015,)
+    assert inp.dependent_birth_years == (2015,)
 
 
 def test_missing_owner_on_tax_deferred_row_is_named(older_couple):
@@ -177,9 +177,58 @@ def test_born_before_1951_stops(older_couple):
     assert any("birth_year" in m for m in I.from_facts(older_couple))
 
 
-def test_spouse_fra_unknown_names_birth_year(older_couple):
+def test_spouse_fra_unknown_names_the_spouse_fra_field(older_couple):
+    # Born 1957: the full retirement age is not a whole year, so the skill
+    # does not know it. It names the field the user can fill, not the
+    # birth year, which is fine.
+    older_couple["household"]["members"][1]["birth_year"] = 1957
+    got = I.from_facts(older_couple)
+    assert "retirement_tax_plan.spouse_full_retirement_age" in got
+    assert "household.members[1].birth_year" not in got
+
+
+def test_spouse_born_1953_runs_with_spouse_fra_field(older_couple):
+    older_couple["household"]["members"][1]["birth_year"] = 1953
+    older_couple["retirement_tax_plan"]["spouse_full_retirement_age"] = 66
+    inp = I.from_facts(older_couple)
+    assert isinstance(inp, I.Inputs)
+    p2 = inp.people[1]
+    # Own benefit 1500 at 67 is one year past 66: 8% more.
+    assert p2.ss_annual == pytest.approx(12 * 1500 * 1.08)
+
+
+def test_spouse_fra_field_can_be_fractional(older_couple):
+    # Born 1958: full retirement age is 66 and 8 months. Claiming at 67 is
+    # 4 months late, so the own benefit is 4 x 2/3% higher.
     older_couple["household"]["members"][1]["birth_year"] = 1958
-    assert "household.members[1].birth_year" in I.from_facts(older_couple)
+    older_couple["retirement_tax_plan"]["spouse_full_retirement_age"] = 66 + 8 / 12
+    inp = I.from_facts(older_couple)
+    assert inp.people[1].ss_annual == pytest.approx(
+        12 * 1500 * (1 + 4 * 0.08 / 12))
+
+
+def test_spouse_fra_field_that_is_not_a_number_is_named(older_couple):
+    older_couple["retirement_tax_plan"]["spouse_full_retirement_age"] = "sixty"
+    assert "retirement_tax_plan.spouse_full_retirement_age" in I.from_facts(
+        older_couple)
+
+
+def test_primary_fractional_fra_works(older_couple):
+    # FRA 66.5; claim at 68 is not a statement key, so the FRA figure is
+    # scaled: 18 months late at 2/3% a month is 12% more.
+    ss = older_couple["social_security"]
+    ss["full_retirement_age"] = 66.5
+    ss["retirement_monthly"] = {62: 2000, 66.5: 3000, 70: 3700}
+    older_couple["retirement"]["ss_claim_age"] = 68
+    inp = I.from_facts(older_couple)
+    assert isinstance(inp, I.Inputs), inp
+    assert inp.people[0].ss_annual == pytest.approx(12 * 3000 * 1.12)
+
+
+def test_primary_fra_that_is_not_a_number_is_named(older_couple):
+    older_couple["social_security"]["full_retirement_age"] = "67 years"
+    older_couple["retirement"]["ss_claim_age"] = 68
+    assert "social_security.full_retirement_age" in I.from_facts(older_couple)
 
 
 def test_always_required_fields_are_listed_not_raised(older_couple):
@@ -243,6 +292,22 @@ def test_typeless_row_that_could_be_an_account_is_named(older_couple, extra):
         older_couple)
 
 
+def test_first_death_naming_a_dependent_is_named(older_couple):
+    older_couple["household"]["members"].append(
+        {"id": "k1", "role": "dependent", "birth_year": 2010})
+    older_couple["retirement_tax_plan"]["first_death"] = {
+        "member": "k1", "age": 80}
+    assert "retirement_tax_plan.first_death" in I.from_facts(older_couple)
+
+
+def test_negative_savings_share_is_named(older_couple):
+    split = older_couple["retirement_tax_plan"]["savings_split"]
+    split[0]["share"] = 0.7
+    split[1]["share"] = -0.2
+    split[2]["share"] = 0.5          # still adds to 1
+    assert "retirement_tax_plan.savings_split" in I.from_facts(older_couple)
+
+
 def test_first_death_before_first_year_is_named(older_couple):
     fd = older_couple["retirement_tax_plan"]["first_death"]
     member = next(m for m in older_couple["household"]["members"]
@@ -257,26 +322,52 @@ def test_first_death_before_first_year_is_named(older_couple):
 
 def test_spouse_with_small_own_benefit_gets_the_spousal_amount(older_couple):
     # Worker PIA is 3000 (the figure at full retirement age, 67). The spouse
-    # claims at 67, so the spousal amount is half of it, not reduced.
+    # claims at 67, so the spousal amount is half of it, not reduced. Her own
+    # 400 is paid from her claim; the top-up to 1500 is paid from the later
+    # of her claim year (2029) and the worker's claim year (2028).
     older_couple["social_security"]["spouse_own_projected_monthly"] = 400
     inp = I.from_facts(older_couple)
-    assert inp.people[1].ss_annual == pytest.approx(12 * 1500)
+    p2 = inp.people[1]
+    assert p2.ss_annual == pytest.approx(12 * 400)
+    assert p2.ss_topup_annual == pytest.approx(12 * 1100)
+    assert p2.ss_topup_start_year == 2029
     assert inp.spouse_benefit_basis == "spousal"
+
+
+def test_spousal_top_up_waits_for_the_worker_to_file(older_couple):
+    # The spouse claims at 62, in 2024. The worker files at 70, in 2028,
+    # when the spouse is 66: 12 months early, so the spousal amount is
+    # 1500 x (1 - 12 x 25/36%) = 1375. The own benefit is 400 cut for a
+    # claim 5 years early (about 280).
+    older_couple["social_security"]["spouse_own_projected_monthly"] = 400
+    older_couple["retirement_tax_plan"]["spouse_claim_age"] = 62
+    inp = I.from_facts(older_couple)
+    p2 = inp.people[1]
+    own = 400 * R.benefit_multiplier(62, 67)
+    assert p2.ss_annual == pytest.approx(12 * own)
+    assert p2.ss_topup_start_year == 2028
+    assert p2.ss_topup_annual == pytest.approx(12 * (1375 - own))
 
 
 def test_spouse_with_large_own_benefit_keeps_their_own(older_couple):
     older_couple["social_security"]["spouse_own_projected_monthly"] = 2500
     inp = I.from_facts(older_couple)
     assert inp.people[1].ss_annual == pytest.approx(12 * 2500)
+    assert inp.people[1].ss_topup_annual == 0
     assert inp.spouse_benefit_basis == "own"
 
 
 def test_early_spousal_claim_is_reduced(older_couple):
     # Claiming at 64 is 36 months before 67: 75% of the full spousal amount.
+    # The worker files at 67, in 2025, before the spouse, so the top-up
+    # starts with her claim in 2026.
     older_couple["social_security"]["spouse_own_projected_monthly"] = 400
     older_couple["retirement_tax_plan"]["spouse_claim_age"] = 64
-    inp = I.from_facts(older_couple)
-    assert inp.people[1].ss_annual == pytest.approx(12 * 1500 * 0.75)
+    older_couple["retirement"]["ss_claim_age"] = 67
+    p2 = I.from_facts(older_couple).people[1]
+    assert p2.ss_topup_start_year == 2026
+    assert p2.ss_annual + p2.ss_topup_annual == pytest.approx(
+        12 * 1500 * 0.75)
 
 
 def test_unknown_worker_pia_falls_back_to_own(older_couple):

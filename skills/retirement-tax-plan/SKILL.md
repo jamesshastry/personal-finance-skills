@@ -45,6 +45,11 @@ single brackets.
 traditional × (1 − heirs' tax rate), at the end of the last year. Spending is
 the same in every plan, so the end balances can be compared fairly.
 
+If money runs out, a plan that leaves spending unpaid is worse, however much
+its heirs get. So the plans are ranked first by the spending left unpaid,
+least first, and then by money left to heirs. The summary then shows the
+unpaid spending and the first year money runs out.
+
 Do not rank by total tax paid. Tax paid in different years is not the same
 size of cost, and the plans end with different balances. The tax, IRMAA, and
 ACA totals are in the table to explain the result, not to decide it.
@@ -80,10 +85,13 @@ guesses about the far future.
 - It does not compute a Social Security benefit. Each person's benefit comes
   from the facts file. A spouse gets the larger of their own benefit and the
   spousal amount: half the worker's full benefit, cut for a claim before
-  full retirement age. Two simple rules are used here. The spousal part
-  starts at the spouse's claim age, even if the worker has not filed yet.
+  full retirement age. The own benefit starts at the spouse's claim age. The
+  top-up to the spousal amount starts only once the worker has filed too.
   The earnings test (benefits held back while a person under full
   retirement age still works) is ignored.
+- A dependent counts as a child only while under 19. This decides the
+  surviving-spouse filing status and the size of the ACA household. The rule
+  for full-time students is left out.
 - It leaves out capital gains on taxable withdrawals, tax on dividends and
   interest, the 3.8% tax on investment income, Roth five-year rules, state
   rules for Social Security or retirement income, ACA premiums that rise with
@@ -98,7 +106,11 @@ guesses about the far future.
 2. **Say whether it holds** across the six cases.
 3. **Point at the flagged years.** That is where the next dollar of
    conversion costs the most.
-4. **Pay the conversion tax from taxable money**, never from the conversion.
+4. **Pay the conversion tax from taxable money while there is some.** That is
+   what the plans assume. Before 59½, a conversion is cut so its tax fits in
+   the taxable money left. After 59½, once taxable money is gone, the tax is
+   paid from more traditional money, which is itself taxed. The report counts
+   that tax.
 
 ---
 

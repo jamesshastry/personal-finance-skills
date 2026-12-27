@@ -2,8 +2,13 @@
 
 The one idea: plans are ranked by the money left to heirs after tax, not by
 the tax paid along the way. Tax paid in different years is not the same
-size of cost, and the plans end with different balances. Spending is the
-same in every plan, so the end balances can be compared fairly.
+size of cost, and the plans end with different balances. Every plan tries
+to pay the same spending, so the end balances can be compared fairly.
+
+When money runs out, a plan does not pay all of its spending. A plan that
+leaves spending unpaid is not better because its heirs get more. So plans
+are ranked first by the spending they leave unpaid (least first), then by
+the money left to heirs, then in PLANS order.
 
 `compare` runs every plan with `project` and adds up the totals.
 `key_years` picks the few years the report prints. `sensitivity` reruns
@@ -38,12 +43,18 @@ class PlanResult:
     heirs_tax: float                     # traditional_end total x heirs_rate
     after_tax_to_heirs: float            # taxable + roth + traditional x (1 - heirs_rate)
     flagged_years: tuple[int, ...]
+    unpaid_spending: float = 0.0         # sum of each year's shortfall
+    first_shortfall_year: int | None = None
+    #: Gap years where the lost subsidy is not counted: the state expanded
+    #: Medicaid and the no-conversion plan is under the poverty line, so it
+    #: would be on Medicaid. Empty outside an expansion state.
+    medicaid_years: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True)
 class Comparison:
     results: tuple[PlanResult, ...]      # PLANS order
-    ranked: tuple[str, ...]              # best first by after_tax_to_heirs
+    ranked: tuple[str, ...]              # best first: least unpaid, then most to heirs
     identical: bool                      # no traditional balance and no tax-deferred savings
     findings: list[str]
 
@@ -69,7 +80,16 @@ def _aca_lost(rows, base_rows, is_base: bool) -> tuple[float | None, ...]:
     return tuple(out)
 
 
-def _result(proj: Projection, base: Projection, heirs_rate: float) -> PlanResult:
+def _medicaid_years(base: Projection, expansion: bool | None) -> tuple[int, ...]:
+    """Gap years where the no-conversion plan would be on Medicaid."""
+    if expansion is not True:
+        return ()
+    return tuple(r.income.year for r in base.rows
+                 if r.aca_gap and r.aca_subsidy is None)
+
+
+def _result(proj: Projection, base: Projection, heirs_rate: float,
+            expansion: bool | None = None) -> PlanResult:
     rows = proj.rows
     aca = _aca_lost(rows, base.rows, proj.plan == BASE_PLAN)
     last = rows[-1]
@@ -87,13 +107,20 @@ def _result(proj: Projection, base: Projection, heirs_rate: float) -> PlanResult
         after_tax_to_heirs=other + traditional * (1 - heirs_rate),
         flagged_years=tuple(r.income.year for r in rows
                             if FLAG_IRMAA in r.flags or FLAG_ACA in r.flags),
+        unpaid_spending=sum(r.tax.shortfall for r in rows),
+        first_shortfall_year=next((r.income.year for r in rows
+                                   if r.tax.shortfall > 0), None),
+        medicaid_years=_medicaid_years(base, expansion),
     )
 
 
 def _rank(results: tuple[PlanResult, ...]) -> tuple[str, ...]:
-    """Best first. A tie keeps the PLANS order."""
+    """Best first: the least unpaid spending, then the most left to heirs
+    after tax. A tie keeps the PLANS order. Unpaid spending is compared in
+    whole dollars, so float noise cannot change the order."""
     order = sorted(range(len(results)),
-                   key=lambda i: (-results[i].after_tax_to_heirs, i))
+                   key=lambda i: (round(results[i].unpaid_spending),
+                                  -results[i].after_tax_to_heirs, i))
     return tuple(results[i].projection.plan for i in order)
 
 
@@ -112,7 +139,9 @@ def compare(inp: Inputs) -> Comparison:
     """Run all four plans and rank them by money left to heirs after tax."""
     projections = [project(inp, plan) for plan in PLANS]
     base = projections[0]
-    results = tuple(_result(p, base, inp.heirs_rate) for p in projections)
+    expansion = inp.aca.medicaid_expansion_state if inp.aca else None
+    results = tuple(_result(p, base, inp.heirs_rate, expansion)
+                    for p in projections)
     ranked = _rank(results)
     identical = _is_identical(inp)
 
@@ -124,7 +153,12 @@ def compare(inp: Inputs) -> Comparison:
     else:
         by_plan = {r.projection.plan: r for r in results}
         win = by_plan[ranked[0]]
-        if ranked[0] == BASE_PLAN:
+        if win.unpaid_spending > 0:
+            findings.append(f"Money runs out in every plan. {ranked[0]} "
+                            "leaves the least spending unpaid: "
+                            f"{_money(win.unpaid_spending)} in all, from "
+                            f"{win.first_shortfall_year}.")
+        elif ranked[0] == BASE_PLAN:
             findings.append("No conversion plan beats doing nothing. The "
                             "none plan leaves the most to heirs after tax.")
         else:

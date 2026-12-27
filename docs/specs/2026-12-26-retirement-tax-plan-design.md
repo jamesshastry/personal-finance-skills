@@ -179,7 +179,8 @@ withdrawal from the traditional account is itself taxable, so one pass is not en
 5. Two MAGI figures. IRMAA MAGI is AGI. ACA MAGI is AGI plus the untaxed part of Social Security.
 6. IRMAA: for each person aged 65 or older this year, the tier set by IRMAA MAGI from two years
    earlier, using the tiers for that earlier year's filing status.
-7. ACA: in years when a member is retired and under 65, the subsidy for the household size.
+7. ACA: in years when a member is retired and under 65, the subsidy for the household size. The
+   household is the living adults plus the dependents under 19 that year.
    "Lost subsidy" is this plan's subsidy compared with the no-conversion plan in the same year.
 8. Pay spending and all taxes. Use taxable money first, then traditional, then Roth. The
    conversion tax is paid from taxable money. Before 59½, a conversion is cut so its tax fits in
@@ -198,8 +199,9 @@ and NIIT thresholds. These shrink each year in today's dollars by `inflation_rat
 ### First death
 
 If `first_death` is given, the survivor files jointly in the year of death. From the next year,
-the survivor files as single, or as a qualifying surviving spouse for two more years if a
-dependent child is in `household.members`. The survivor keeps the larger of the two Social
+the survivor files as single, or as a qualifying surviving spouse for up to two more years while a
+dependent in `household.members` is under 19 at the end of the year (the student rule is left
+out). The survivor keeps the larger of the two Social
 Security benefits being paid; the report says this ignores the cut for a survivor under full
 retirement age. All accounts pass to the survivor. Without the input, the report says it
 assumes both live to the end.
@@ -378,8 +380,8 @@ that growth is fixed, and what the skill leaves out.
 age.
 
 **Obligation:** The survivor MUST file jointly in the year of death, then as single from the
-next year, or as a qualifying surviving spouse for two years when a dependent child is in the
-household. The survivor MUST keep the larger of the two Social Security benefits and receive all
+next year, or as a qualifying surviving spouse for up to two years while a dependent child under
+19 is in the household. The survivor MUST keep the larger of the two Social Security benefits and receive all
 accounts.
 
 **Acceptance criteria:** A test couple with the same income before and after the death pays the
@@ -458,7 +460,10 @@ penalty from the conversion. A test where spending forces an early withdrawal sh
 **Applies when:** The four plans differ (a traditional balance or tax-deferred savings exist).
 
 **Obligation:** The summary MUST rank the plans by taxable + Roth + traditional × (1 −
-`heirs_tax_rate`) at the end of the last year, with the same spending in every plan.
+`heirs_tax_rate`) at the end of the last year, with the same spending in every plan. When money
+runs out, a plan that leaves less spending unpaid MUST rank first: the key is unpaid spending
+(least first), then money left to heirs, then plan order. The summary then shows the unpaid
+spending and the first year money runs out, and the winner check uses the same key.
 
 **Acceptance criteria:** A unit test where the plan with the larger summed tax still leaves more
 after tax ranks that plan first. Spending is the same in every plan's every year.
@@ -541,3 +546,14 @@ Review 2 is in `retirement-tax-plan-design-review-2.md`. Changes, each the autho
 - The senior deduction is pulled into a public helper in `federal_return.py` (C3).
 - REQ-008 names which other saved reports may change (C4).
 - The horizon change moved to Open questions (C5).
+
+Final whole-branch review. Changes, each a controller ruling:
+
+- Ranking puts the least unpaid spending first when money runs out (REQ-016).
+- A full retirement age may be a fraction of a year. A new optional field,
+  `retirement_tax_plan.spouse_full_retirement_age`, covers a spouse born 1955 to 1959.
+- A dependent counts as a child, for the surviving-spouse status and the ACA household, only
+  while under 19 (REQ-010).
+- The spousal top-up starts only once the worker has filed too.
+- In a Medicaid expansion state, lost subsidy is not counted in a gap year where the
+  no-conversion plan would be on Medicaid.
