@@ -872,6 +872,14 @@ class IrmaaTier:
     part_d_monthly: float
 
 
+def irmaa_tiers_from(raw: list[dict] | None) -> list[IrmaaTier]:
+    """Build IRMAA tiers from the `assumptions.irmaa_tiers` rows. None gives []."""
+    return [IrmaaTier(float(t["magi_threshold"]),
+                      float(t.get("part_b_monthly", 0) or 0),
+                      float(t.get("part_d_monthly", 0) or 0))
+            for t in (raw or [])]
+
+
 @dataclass(frozen=True)
 class IrmaaPosition:
     magi: float

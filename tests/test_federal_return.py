@@ -1101,3 +1101,16 @@ def test_unknown_foreign_qualified_dividends_is_a_bound():
     assert r.ordinary_dividends == 1_000 and r.qualified_dividends == 0
     assert "foreign.qualified_dividends" in r.missing
     assert any("upper bound" in b for b in r.bounds)
+
+
+def test_senior_deduction_outside_years_is_zero():
+    assert R.senior_deduction(year=2029, status="mfj", magi=50_000, seniors=2) == 0
+
+
+def test_senior_deduction_mfs_is_zero():
+    assert R.senior_deduction(year=2026, status="mfs", magi=50_000, seniors=1) == 0
+
+
+def test_senior_deduction_two_seniors_below_threshold():
+    assert R.senior_deduction(year=2026, status="mfj", magi=50_000, seniors=2) \
+        == 2 * R.SENIOR_DEDUCTION_AMOUNT

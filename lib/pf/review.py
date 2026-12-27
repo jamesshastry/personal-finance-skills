@@ -1313,7 +1313,7 @@ def _social_security_timing(data: dict) -> "Outcome":
     return out
 
 
-# medicare-enrollment-timing: mirrors run.py lines 16-40 (the _tiers helper and _health.assess_medicare with the same optional-field guards) and lines 96-109 (_retire.conversion_window, _health.params_from_assumptions, _health.taper_at/subsidy_at, _health.magi_conflicts); uncovered for the sub-20-employee primary-payer gap and the COBRA-as-bridge error because both leave uninsured exposure that cannot be bought back after the fact, optimise for the rest; no closing because the runner carries no Deadline objects and years_away is whole years, so no days_to_expiry is passed.
+# medicare-enrollment-timing: mirrors run.py lines 23-33 (_health.assess_medicare, with _health.irmaa_tiers_from for the tiers, and the same optional-field guards) and lines 89-102 (_retire.conversion_window, _health.params_from_assumptions, _health.taper_at/subsidy_at, _health.magi_conflicts); uncovered for the sub-20-employee primary-payer gap and the COBRA-as-bridge error because both leave uninsured exposure that cannot be bought back after the fact, optimise for the rest; no closing because the runner carries no Deadline objects and years_away is whole years, so no days_to_expiry is passed.
 def _medicare_enrollment_timing(data: dict) -> "Outcome":
     skill = "medicare-enrollment-timing"
     members = F._dig(data, "household.members") or []
@@ -1324,10 +1324,7 @@ def _medicare_enrollment_timing(data: dict) -> "Outcome":
     working_past_65 = F._dig(data, "healthcare.working_past_65")
     employer_employees = F._dig(data, "healthcare.employer_employees")
     coverage_is_current = F._dig(data, "healthcare.coverage_is_current_employment")
-    tiers = [_health.IrmaaTier(float(t["magi_threshold"]),
-                         float(t.get("part_b_monthly", 0) or 0),
-                         float(t.get("part_d_monthly", 0) or 0))
-             for t in (F._dig(data, "assumptions.irmaa_tiers") or [])]
+    tiers = _health.irmaa_tiers_from(F._dig(data, "assumptions.irmaa_tiers"))
     a = _health.assess_medicare(
         current_age=primary.get("age"),
         working_past_65=working_past_65,

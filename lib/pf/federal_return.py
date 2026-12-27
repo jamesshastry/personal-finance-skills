@@ -1453,6 +1453,20 @@ def compute(tr: dict) -> FederalReturn:
         raise FederalReturnError(f"malformed tax_return input: {e}") from e
 
 
+def senior_deduction(*, year: int, status: str, magi: float, seniors: int) -> float:
+    """Senior deduction in dollars for the whole return (2025-2028).
+
+    Zero for married filing separately and for years outside the law's range.
+    `seniors` is how many taxpayers on the return are 65 or older.
+    """
+    if status == "mfs" or year not in SENIOR_DEDUCTION_YEARS:
+        return 0.0
+    thr = SENIOR_DEDUCTION_THRESHOLD.get(status, SENIOR_DEDUCTION_THRESHOLD_DEFAULT)
+    per = max(0.0, SENIOR_DEDUCTION_AMOUNT
+              - SENIOR_DEDUCTION_PHASEOUT_RATE * max(0.0, magi - thr))
+    return per * seniors
+
+
 def _compute(tr: dict) -> FederalReturn:
     if not isinstance(tr, dict):
         raise FederalReturnError("tax_return block is missing")
@@ -1788,10 +1802,8 @@ def _compute(tr: dict) -> FederalReturn:
             ctx.findings.append("The 65+ senior deduction is not available on a "
                                 "married-filing-separately return.")
         else:
-            thr = SENIOR_DEDUCTION_THRESHOLD.get(status, SENIOR_DEDUCTION_THRESHOLD_DEFAULT)
-            per = max(0.0, SENIOR_DEDUCTION_AMOUNT
-                      - SENIOR_DEDUCTION_PHASEOUT_RATE * max(0.0, magi - thr))
-            senior = per * seniors
+            senior = senior_deduction(year=year, status=status, magi=magi,
+                                      seniors=seniors)
             if senior:
                 ctx.forms.add("Schedule 1-A")
 
