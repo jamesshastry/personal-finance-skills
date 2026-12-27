@@ -102,13 +102,16 @@ def _key_int(key: Any) -> int | None:
         return None
 
 
-def _is_not_an_account(row: dict) -> bool:
-    """True for an illiquid asset (such as a home) that has no tax wrapper.
+def _is_property_row(row: dict) -> bool:
+    """True for a row that is property, not an account.
 
-    A row with no `account_type` is only skipped when it says it is illiquid.
-    Any other row with a value could be an account, so it must be named.
+    SCHEMA.md says `tier: illiquid` means property, private investments and
+    lockups, and `tier: age_restricted` means retirement accounts. A row with
+    no `account_type` is skipped only when its tier is `illiquid` and it is not
+    marked `retirement_eligible: true`. Any other row could hold a retirement
+    balance, so it must be named.
     """
-    return "illiquid" in (row.get("liquidity_class"), row.get("tier"))
+    return row.get("tier") == "illiquid" and row.get("retirement_eligible") is not True
 
 
 def _needs_aca(people: list[dict], as_of_year: int) -> bool:
@@ -324,7 +327,7 @@ def from_facts(data: dict) -> Inputs | list[str]:
         elif kind in SKIPPED_TYPES:
             pass
         elif row.get("value") is not None and (
-                kind is not None or not _is_not_an_account(row)):
+                kind is not None or not _is_property_row(row)):
             # No type, or a typo: we cannot tell which tax bucket it is in.
             need(f"household.balance_sheet[{i}].account_type")
 

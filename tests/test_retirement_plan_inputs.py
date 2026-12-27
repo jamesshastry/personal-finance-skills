@@ -229,3 +229,15 @@ def test_hsa_and_education_rows_are_ignored(older_couple):
         {"id": "529", "value": 30000, "account_type": "education"})
     inp = I.from_facts(older_couple)
     assert isinstance(inp, I.Inputs) and inp.taxable == 250000
+
+
+@pytest.mark.parametrize("extra", [
+    {"tier": "age_restricted"},
+    {"tier": "illiquid", "retirement_eligible": True},
+    {"liquidity_class": "illiquid"},
+])
+def test_typeless_row_that_could_be_an_account_is_named(older_couple, extra):
+    older_couple["household"]["balance_sheet"].append(
+        {"id": "x", "value": 1000, **extra})
+    assert "household.balance_sheet[7].account_type" in I.from_facts(
+        older_couple)
