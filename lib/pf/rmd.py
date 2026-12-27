@@ -17,8 +17,10 @@ RMD_SOURCE = (
     "IRS Publication 590-B, Appendix B, Table III"
 )
 
-# Nobody has checked this copy yet. See the reference-data-refresh skill.
-RMD_VERIFIED = "unverified"
+# Checked on 2026-12-26: a script compared all 49 rows (ages 72 to 119,
+# and "120+") with the eCFR text as of 2026-12-01. Every number matched.
+# The owner approved marking it verified.
+RMD_VERIFIED = "2026-12-26"
 
 #: Age of the owner -> divisor. Age 120 and up all use the 120 factor.
 UNIFORM_LIFETIME: dict[int, float] = {

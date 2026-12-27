@@ -92,13 +92,16 @@ def test_registry_has_one_entry_per_year_and_per_state():
 
 
 def test_unverified_entries_are_reported_as_such():
-    """Both tables currently ship unverified. This test documents that
-    honestly rather than pretending otherwise."""
+    """Most tables still ship unverified. Every entry with no verified date
+    must show up as unverified, and an entry with a recent date must not."""
     issues = P.check(TODAY)
-    assert issues, "the report should not be silent while nothing is verified"
+    assert issues, "the report should not be silent while entries are unverified"
     assert all(i.severity == "unverified" for i in issues)
-    total_entries = sum(len(t.entries) for t in P.registry())
-    assert len(issues) == total_entries
+    unverified = sum(1 for t in P.registry() for e in t.entries
+                     if e.verified_on is None)
+    assert len(issues) == unverified
+    # The RMD table was checked on 2026-12-26, so it is not reported.
+    assert not any(i.key == "Uniform Lifetime Table" for i in issues)
 
 
 def test_unverified_marker_is_recognised():
