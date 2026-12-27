@@ -323,3 +323,325 @@ def test_result_is_frozen():
     t = solve_year(income(), "none", 0, 0, 0, INP)
     with pytest.raises(FrozenInstanceError):
         t.conversion = 1  # type: ignore[misc]
+
+
+# ══ Task 5: the full projection ════════════════════════════════════════
+#
+# Every household below is made up. Unless a test says so, the first year
+# is 2026, growth is zero, and spending is zero, so each number can be
+# checked by hand. Years after 2026 use the 2026 table.
+
+from pf import healthcare as H  # noqa: E402
+from pf.retirement_plan import project  # noqa: E402
+
+# One IRMAA tier for each filing status: 120 a month per person over it.
+JOINT_TIERS = [H.IrmaaTier(200_000, 100.0, 20.0)]
+SINGLE_TIERS = [H.IrmaaTier(100_000, 100.0, 20.0)]
+ONE_TIER_YEAR = 12 * 120.0
+
+# ACA: poverty line 15_000 for one person, plus 5_000 for each extra person.
+# Expected share of income goes from 2% at 100% of the line to 8.5% at 400%.
+ACA = H.SubsidyParams(
+    fpl_base=15_000, fpl_per_additional=5_000, benchmark_premium_annual=12_000,
+    cliff_applies=False, applicable_pct_schedule=((1.0, 0.02), (4.0, 0.085)),
+    medicaid_expansion_state=True)
+
+
+def person(pid: str, birth_year: int, *, retire: int = 80, wages: float = 0.0,
+           claim: int = 70, ss: float = 0.0, rmd_age: int = 73) -> I.Person:
+    return I.Person(id=pid, birth_year=birth_year, retirement_age=retire,
+                    wages=wages, claim_age=claim, ss_annual=ss, rmd_age=rmd_age)
+
+
+def household(*people: I.Person, as_of: int = 2026, spending: float = 0.0,
+              taxable: float = 0.0, traditional: dict | None = None,
+              roth: dict | None = None, savings: float = 0.0,
+              split: tuple = (), growth: float = 0.0, dependents: tuple = (),
+              first_death: tuple | None = None, irmaa_joint: list | None = None,
+              irmaa_single: list | None = None, aca=None,
+              prior: dict | None = None) -> I.Inputs:
+    ids = [p.id for p in people]
+    return I.Inputs(
+        as_of_year=as_of, people=people, married=len(people) == 2,
+        dependent_birth_years=dependents,
+        household_size=len(people) + len(dependents), spending=spending,
+        taxable=taxable,
+        traditional={i: 0.0 for i in ids} | (traditional or {}),
+        roth={i: 0.0 for i in ids} | (roth or {}),
+        annual_savings=savings, savings_split=split, real_growth=growth,
+        inflation=0.0, heirs_rate=0.0, state_rate=0.0, first_death=first_death,
+        irmaa_joint=irmaa_joint or [], irmaa_single=irmaa_single or [],
+        aca=aca, prior_irmaa_magi=prior or {})
+
+
+def years(proj) -> list[int]:
+    return [r.income.year for r in proj.rows]
+
+
+# ── REQ-002: one row a year, to the younger person's 95th year ─────────
+
+
+def test_horizon_runs_to_younger_persons_95th_year():
+    inp = household(person("p1", 1960), person("p2", 1962))
+    proj = project(inp, "none")
+    assert proj.plan == "none"
+    assert years(proj) == list(range(2026, 1962 + 95 + 1))
+    assert proj.rows[0].income.ages == {"p1": 66, "p2": 64}
+    assert proj.rows[-1].income.ages == {"p1": 97, "p2": 95}
+    # Every year after 2026 uses the 2026 table, so the flag is set.
+    assert proj.projected_tables is True
+
+
+def test_far_apart_couple_horizon_follows_survivor():
+    # p1 is 20 years older and dies at 80, in 2035.
+    inp = household(person("p1", 1955), person("p2", 1975),
+                    first_death=("p1", 80))
+    proj = project(inp, "none")
+    assert years(proj) == list(range(2026, 2070 + 1))
+    by_year = {r.income.year: r for r in proj.rows}
+    assert by_year[2035].income.ages == {"p1": 80, "p2": 60}
+    assert by_year[2036].income.ages == {"p2": 61}
+    assert proj.rows[-1].income.ages == {"p2": 95}
+
+
+# ── RMDs ───────────────────────────────────────────────────────────────
+
+
+def test_rmd_starts_at_rmd_age_using_prior_year_end():
+    # Born 1954: aged 72 in 2026 (no RMD), 73 in 2027 (divisor 26.5).
+    inp = household(person("p1", 1954), traditional={"p1": 265_000},
+                    growth=0.10)
+    rows = project(inp, "none").rows
+    assert rows[0].income.rmd == 0
+    assert rows[0].traditional_end["p1"] == pytest.approx(291_500)
+    # 2027 RMD: last year's end balance 291_500 / 26.5 = 11_000.
+    assert rows[1].income.rmd == pytest.approx(11_000)
+    assert rows[1].traditional_end["p1"] == pytest.approx((291_500 - 11_000) * 1.1)
+    # No tax: 11_000 is under the single deduction for a person aged 73.
+    # The RMD cash goes to taxable money and grows 10%.
+    assert rows[1].tax.federal_tax == 0
+    assert rows[1].taxable_end == pytest.approx(12_100, abs=1)
+
+
+def test_person_already_past_rmd_age_gets_rmd_in_first_row():
+    # Born 1953: aged 73 in 2026. The first row uses today's balance.
+    inp = household(person("p1", 1953), traditional={"p1": 265_000})
+    rows = project(inp, "none").rows
+    assert rows[0].income.rmd == pytest.approx(10_000)
+    assert rows[0].traditional_end["p1"] == pytest.approx(255_000)
+    # 2027: aged 74, divisor 25.5.
+    assert rows[1].income.rmd == pytest.approx(255_000 / 25.5)
+
+
+def test_conversion_moves_each_owners_share_to_own_roth():
+    # Both aged 62, still working (no gap year) with no wages. fill_12
+    # converts 100_800 + 32_200 = 133_000, split 3 to 1 by balance.
+    inp = household(person("p1", 1964), person("p2", 1964), taxable=100_000,
+                    traditional={"p1": 300_000, "p2": 100_000})
+    r = project(inp, "fill_12").rows[0]
+    assert r.tax.conversion == pytest.approx(133_000, abs=1)
+    assert r.traditional_end["p1"] == pytest.approx(300_000 - 99_750, abs=1)
+    assert r.traditional_end["p2"] == pytest.approx(100_000 - 33_250, abs=1)
+    assert r.roth_end["p1"] == pytest.approx(99_750, abs=1)
+    assert r.roth_end["p2"] == pytest.approx(33_250, abs=1)
+    # Tax 11_600 is paid from taxable money.
+    assert r.taxable_end == pytest.approx(100_000 - 11_600, abs=1)
+
+
+# ── REQ-004, REQ-012, REQ-013: IRMAA ───────────────────────────────────
+
+
+def test_irmaa_uses_magi_from_two_years_earlier():
+    # Aged 64 in 2026 with wages 150_000 that year only (retires at 65).
+    # MAGI is over the 100_000 single tier in 2026 and zero after.
+    inp = household(person("p1", 1962, retire=65, wages=150_000),
+                    irmaa_single=SINGLE_TIERS, prior={2025: 0})
+    rows = project(inp, "none").rows
+    assert rows[0].tax.irmaa_magi == pytest.approx(150_000)
+    assert rows[0].irmaa == 0          # 2026: nobody aged 65 yet
+    assert rows[1].irmaa == 0          # 2027: looks back to 2025, MAGI 0
+    assert rows[2].irmaa == pytest.approx(ONE_TIER_YEAR)  # 2028 <- 2026
+    assert rows[3].irmaa == 0          # 2029 <- 2027
+    # 2026 moved from below the tier (2025) to over it, and its MAGI sets
+    # IRMAA in 2028, so the year is flagged. 2027 is not.
+    assert "irmaa_tier_crossed" in rows[0].flags
+    assert "irmaa_tier_crossed" not in rows[1].flags
+
+
+def test_irmaa_is_per_person():
+    # One person aged 65, one aged 62. 2024 MAGI was over the joint tier.
+    inp = household(person("p1", 1961), person("p2", 1964),
+                    irmaa_joint=JOINT_TIERS, prior={2024: 300_000})
+    rows = project(inp, "none").rows
+    assert rows[0].irmaa == pytest.approx(ONE_TIER_YEAR)
+
+
+def test_single_tiers_after_lookback_reaches_single_year():
+    # Both aged 70. p1 dies at 71, in 2027. p2 earns 150_000 every year:
+    # under the joint tier, over the single tier.
+    inp = household(person("p1", 1956), person("p2", 1956, wages=150_000),
+                    first_death=("p1", 71), irmaa_joint=JOINT_TIERS,
+                    irmaa_single=SINGLE_TIERS,
+                    prior={2024: 150_000, 2025: 150_000})
+    rows = project(inp, "none").rows[:5]
+    assert [r.income.filing for r in rows] == [
+        "mfj", "mfj", "single", "single", "single"]
+    # 2028 and 2029 look back to joint years. 2030 looks back to 2028, the
+    # first single year, so single tiers apply, for one person.
+    assert [r.irmaa for r in rows] == [0, 0, 0, 0, pytest.approx(ONE_TIER_YEAR)]
+
+
+def test_early_irmaa_unknown_without_prior_magi():
+    inp = household(person("p1", 1960), person("p2", 1960),
+                    irmaa_joint=JOINT_TIERS)
+    rows = project(inp, "none").rows
+    assert rows[0].irmaa is None and rows[1].irmaa is None
+    assert rows[2].irmaa == 0          # 2028 looks back to 2026: MAGI 0
+
+
+def test_irmaa_unknown_when_needed_tiers_are_empty():
+    inp = household(person("p1", 1960), prior={2024: 0, 2025: 0})
+    assert project(inp, "none").rows[0].irmaa is None
+
+
+# ── REQ-004: ACA ───────────────────────────────────────────────────────
+
+
+def test_bigger_conversion_loses_subsidy():
+    # Aged 62, retired at 60, Social Security 20_000 from 62: a gap year.
+    inp = household(person("p1", 1964, retire=60, claim=62, ss=20_000),
+                    taxable=1_000_000, traditional={"p1": 1_000_000}, aca=ACA)
+    none = project(inp, "none").rows[0]
+    fill_22 = project(inp, "fill_22").rows[0]
+    fill_24 = project(inp, "fill_24").rows[0]
+    # No conversion: ACA MAGI is the 20_000 benefit, 133.3% of the line.
+    # Share = 2% + 6.5% x (0.3333 / 3); subsidy = 12_000 - share x 20_000.
+    share = 0.02 + 0.065 * ((20_000 / 15_000 - 1) / 3)
+    assert none.tax.aca_magi == pytest.approx(20_000)
+    assert none.aca_subsidy == pytest.approx(12_000 - share * 20_000)
+    assert fill_22.aca_subsidy < none.aca_subsidy
+    # fill_24 pushes income so high the subsidy is zero: flagged.
+    assert fill_24.aca_subsidy == 0
+    assert "aca_limit_crossed" in fill_24.flags
+    assert "aca_limit_crossed" not in none.flags
+
+
+def test_no_subsidy_figure_outside_gap_years():
+    inp = household(person("p1", 1964))   # aged 62 and still working
+    assert project(inp, "none").rows[0].aca_subsidy is None
+
+
+def test_gap_year_without_aca_inputs_is_an_error():
+    inp = household(person("p1", 1964, retire=60))
+    with pytest.raises(ValueError):
+        project(inp, "none")
+
+
+# ── REQ-010: the first death ───────────────────────────────────────────
+
+
+def test_survivor_files_joint_in_death_year_then_single():
+    # Both aged 70. p1 dies at 71, in 2027. p2 earns 100_000 every year.
+    inp = household(person("p1", 1956), person("p2", 1956, wages=100_000),
+                    first_death=("p1", 71))
+    rows = project(inp, "none").rows
+    assert [r.income.filing for r in rows[:4]] == ["mfj", "mfj", "single", "single"]
+    # The deceased still counts in the death year.
+    assert rows[1].income.ages == {"p1": 71, "p2": 71}
+    # 2026: 100_000 - 32_200 - 2 x 1_650 - 2 x 6_000 = 52_500 taxable.
+    # Tax: 2_480 + 12% of 27_700 = 5_804.
+    assert rows[0].tax.federal_tax == pytest.approx(5_804)
+    assert rows[1].tax.federal_tax == pytest.approx(rows[0].tax.federal_tax)
+    # 2028, single: senior deduction 6_000 - 6% x (100_000 - 75_000) = 4_500.
+    # 100_000 - 16_100 - 2_050 - 4_500 = 77_350 taxable.
+    # Tax: 1_240 + 4_560 + 22% of 26_950 = 11_729.
+    assert rows[2].tax.federal_tax == pytest.approx(11_729)
+
+
+def test_qss_with_dependent_child():
+    inp = household(person("p1", 1956), person("p2", 1956, wages=100_000),
+                    dependents=(2015,), first_death=("p1", 71))
+    rows = project(inp, "none").rows
+    assert [r.income.filing for r in rows[:5]] == [
+        "mfj", "mfj", "qss", "qss", "single"]
+
+
+def test_survivor_keeps_larger_benefit_and_all_accounts():
+    # Both aged 70 and claimed. p1 dies at 71, in 2027.
+    inp = household(person("p1", 1956, claim=67, ss=30_000),
+                    person("p2", 1956, claim=67, ss=12_000),
+                    traditional={"p1": 100_000, "p2": 20_000},
+                    roth={"p1": 50_000, "p2": 10_000}, first_death=("p1", 71))
+    rows = project(inp, "none").rows
+    assert [r.income.social_security for r in rows[:3]] == [42_000, 42_000, 30_000]
+    assert rows[1].traditional_end == {"p1": 100_000, "p2": 20_000}
+    assert rows[2].traditional_end == {"p1": 0, "p2": 120_000}
+    assert rows[2].roth_end == {"p1": 0, "p2": 60_000}
+
+
+def test_survivor_takes_deceased_benefit_until_own_larger_one_starts():
+    # p1 (aged 70, claimed 10_000) dies at 71 in 2027. p2 is aged 62 in
+    # 2026 and claims 20_000 at 67, in 2031.
+    inp = household(person("p1", 1956, claim=67, ss=10_000),
+                    person("p2", 1964, claim=67, ss=20_000),
+                    first_death=("p1", 71))
+    ss = {r.income.year: r.income.social_security for r in project(inp, "none").rows}
+    assert ss[2027] == 10_000
+    assert ss[2028] == 10_000 and ss[2030] == 10_000
+    assert ss[2031] == 20_000
+
+
+# ── savings, money running out, single filer ──────────────────────────
+
+
+def test_savings_go_to_owner_account_until_owner_retires():
+    # p1 aged 65 retires at 67 (saves 2026, 2027). p2 aged 64 retires at 65
+    # (saves 2026 only). 10_000 a year: half to p1 tax-deferred, 30% to p2
+    # Roth, 20% to taxable money in p1's name.
+    split = (I.SavingsShare("p1", "tax_deferred", 0.5),
+             I.SavingsShare("p2", "roth", 0.3),
+             I.SavingsShare("p1", "taxable", 0.2))
+    inp = household(person("p1", 1961, retire=67), person("p2", 1962, retire=65),
+                    savings=10_000, split=split)
+    rows = project(inp, "none").rows[:3]
+    assert [r.traditional_end["p1"] for r in rows] == [5_000, 10_000, 10_000]
+    assert [r.roth_end["p2"] for r in rows] == [3_000, 3_000, 3_000]
+    assert [r.taxable_end for r in rows] == [2_000, 4_000, 4_000]
+
+
+def test_money_runs_out_floors_balances_and_flags_year():
+    # Aged 70, spends 50_000 a year with 30_000 taxable and 40_000 Roth.
+    inp = household(person("p1", 1956), spending=50_000, taxable=30_000,
+                    roth={"p1": 40_000})
+    rows = project(inp, "none").rows
+    assert rows[0].taxable_end == 0 and rows[0].roth_end["p1"] == pytest.approx(20_000)
+    assert "money_ran_out" not in rows[0].flags
+    assert rows[1].tax.shortfall == pytest.approx(30_000)
+    assert rows[2].tax.shortfall == pytest.approx(50_000)
+    assert all("money_ran_out" in r.flags for r in rows[1:])
+    for r in rows:
+        assert r.taxable_end >= 0
+        assert all(v >= 0 for v in r.traditional_end.values())
+        assert all(v >= 0 for v in r.roth_end.values())
+
+
+def test_single_filer_projection_uses_single_brackets():
+    # Aged 62, working, wages 40_000. Single: 40_000 - 16_100 = 23_900,
+    # so fill_12 converts 50_400 - 23_900 = 26_500.
+    inp = household(person("p1", 1964, wages=40_000), taxable=100_000,
+                    traditional={"p1": 500_000})
+    r = project(inp, "fill_12").rows[0]
+    assert r.income.filing == "single"
+    assert r.income.ages == {"p1": 62}
+    assert r.tax.conversion == pytest.approx(26_500, abs=1)
+    assert r.tax.taxable_income == pytest.approx(50_400, abs=1)
+    assert r.tax.federal_tax == pytest.approx(1_240 + 4_560, abs=0.5)
+
+
+def test_projection_is_frozen_and_refuses_unknown_plan():
+    inp = household(person("p1", 1964))
+    proj = project(inp, "none")
+    with pytest.raises(FrozenInstanceError):
+        proj.rows[0].irmaa = 1  # type: ignore[misc]
+    with pytest.raises(ValueError):
+        project(inp, "fill_10")

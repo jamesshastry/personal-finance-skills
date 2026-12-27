@@ -14,8 +14,9 @@ the table year in real terms. The Social Security base amounts are fixed in
 law, so they shrink each year by the inflation rate.
 
 This module refuses a plan or filing status it does not know. It reads no
-clock and no files. Social Security, the RMD, and the balances come from the
-caller.
+clock and no files. `solve_year` works out one year. `project` runs every
+year of one plan, from the `meta.as_of` year to the year the younger person
+turns 95, and carries the balances from one year to the next.
 """
 
 from __future__ import annotations
@@ -24,7 +25,9 @@ import math
 from dataclasses import dataclass
 
 from . import federal_return as _fr
-from .retirement_plan_inputs import Inputs
+from . import healthcare as _hc
+from . import rmd as _rmd
+from .retirement_plan_inputs import Inputs, Person
 
 PLANS: tuple[str, ...] = ("none", "fill_12", "fill_22", "fill_24")
 TARGET_RATE: dict[str, float] = {"fill_12": 0.12, "fill_22": 0.22, "fill_24": 0.24}
@@ -52,11 +55,22 @@ SEARCH_STEP = 0.001
 _FLOAT_SLACK = 1e-6
 
 
+#: The last row is the year the younger person reaches this age.
+HORIZON_AGE = 95
+#: After the first death, the survivor files as a qualifying surviving
+#: spouse for this many years when a dependent child is in the household.
+QSS_YEARS = 2
+
+FLAG_IRMAA = "irmaa_tier_crossed"
+FLAG_ACA = "aca_limit_crossed"
+FLAG_MONEY = "money_ran_out"
+
+
 @dataclass(frozen=True)
 class YearIncome:          # what the year brings before conversion and withdrawals
     year: int
     filing: str            # "mfj" | "single" | "qss"
-    ages: dict[str, int]   # living people only
+    ages: dict[str, int]   # living people; in the death year, the deceased too
     wages: float
     social_security: float
     rmd: float
@@ -243,3 +257,279 @@ def solve_year(inc: YearIncome, plan: str, spending: float,
         aca_magi=tax.agi + inc.social_security - tax.ss_taxable,
         shortfall=paid.shortfall,
     )
+
+
+# ══ The full projection ════════════════════════════════════════════════
+
+
+@dataclass(frozen=True)
+class YearRow:
+    income: YearIncome
+    tax: YearTax
+    irmaa: float | None          # None = unknown (REQ-013)
+    aca_subsidy: float | None    # None = not a gap year
+    taxable_end: float
+    traditional_end: dict[str, float]
+    roth_end: dict[str, float]
+    flags: tuple[str, ...]       # "irmaa_tier_crossed", "aca_limit_crossed", "money_ran_out"
+
+
+@dataclass(frozen=True)
+class Projection:
+    plan: str
+    rows: tuple[YearRow, ...]
+    projected_tables: bool       # any year used table_for's projected flag
+
+
+@dataclass(frozen=True)
+class _Death:
+    deceased: Person
+    survivor: Person
+    year: int                    # the deceased is alive for all of this year
+
+
+def _first_death(inp: Inputs) -> _Death | None:
+    if inp.first_death is None:
+        return None
+    pid, age = inp.first_death
+    deceased = [p for p in inp.people if p.id == pid]
+    others = [p for p in inp.people if p.id != pid]
+    if len(deceased) != 1 or len(others) != 1:
+        raise ValueError(f"first death names {pid!r}, which is not one of "
+                         "the two adults")
+    return _Death(deceased[0], others[0], deceased[0].birth_year + age)
+
+
+def _alive(p: Person, year: int, death: _Death | None) -> bool:
+    return death is None or p.id != death.deceased.id or year <= death.year
+
+
+def _filing(inp: Inputs, year: int, death: _Death | None) -> str:
+    """Joint while both live and in the death year. Then qualifying
+    surviving spouse for two years if there is a dependent child, else
+    single."""
+    if not inp.married:
+        return "single"
+    if death is None or year <= death.year:
+        return "mfj"
+    if inp.dependent_birth_years and year <= death.year + QSS_YEARS:
+        return "qss"
+    return "single"
+
+
+def _social_security(inp: Inputs, year: int, death: _Death | None) -> float:
+    """Each living person's benefit from their claim age.
+
+    After the first death, the survivor gets the larger of the two benefits
+    that are being paid. The deceased's benefit counts as being paid from the
+    year they reached, or would have reached, their claim age. The cut for a
+    survivor under full retirement age is left out.
+    """
+    def paid(p: Person) -> float:
+        return p.ss_annual if year - p.birth_year >= p.claim_age else 0.0
+
+    if death is None or year <= death.year:
+        return sum(paid(p) for p in inp.people)
+    return max(paid(death.survivor), paid(death.deceased))
+
+
+def _shares(balances: dict[str, float]) -> dict[str, float]:
+    """Each owner's part of the total, or nothing when the total is zero."""
+    total = sum(balances.values())
+    if total <= 0:
+        return {k: 0.0 for k in balances}
+    return {k: v / total for k, v in balances.items()}
+
+
+def _tier(magi: float, tiers: list) -> int:
+    """IRMAA tier index, with -1 for below the first tier."""
+    idx = _hc.irmaa_position(magi, tiers).tier_index
+    return -1 if idx is None else idx
+
+
+def project(inp: Inputs, plan: str) -> Projection:
+    """Every year of one plan, from the as-of year to the year the younger
+    person turns 95.
+
+    Each year, in order:
+    1. Build the year's income from the balances at the start of the year.
+       Each owner's RMD uses their own balance at the end of last year.
+    2. Solve the year with `solve_year`.
+    3. Take the withdrawals out. Move the conversion from each owner's
+       traditional account to that owner's Roth.
+    4. Add any cash left after spending and tax to taxable money.
+    5. Add the savings shares. Grow every account by the real growth rate.
+
+    `solve_year` sees totals. Money taken from the traditional or Roth
+    accounts, and the conversion, is split across owners in proportion to
+    their balances.
+
+    After the first death, the deceased's accounts move to the survivor at
+    the start of the next year. The survivor's age then sets the RMD.
+    """
+    if plan not in PLANS:
+        raise ValueError(f"unknown plan {plan!r}; expected one of {PLANS}")
+    death = _first_death(inp)
+    first = inp.as_of_year
+    last = max(first, max(p.birth_year for p in inp.people) + HORIZON_AGE)
+
+    taxable = inp.taxable
+    traditional = dict(inp.traditional)
+    roth = dict(inp.roth)
+    for p in inp.people:
+        traditional.setdefault(p.id, 0.0)
+        roth.setdefault(p.id, 0.0)
+
+    rows: list[YearRow] = []
+    projected = False
+    for year in range(first, last + 1):
+        projected = projected or _fr.table_for(year)[1]
+
+        # All accounts pass to the survivor the year after the death.
+        if death is not None and year > death.year:
+            d, s = death.deceased.id, death.survivor.id
+            traditional[s] += traditional[d]
+            roth[s] += roth[d]
+            traditional[d] = roth[d] = 0.0
+
+        living = [p for p in inp.people if _alive(p, year, death)]
+        ages = {p.id: year - p.birth_year for p in living}
+        filing = _filing(inp, year, death)
+
+        rmds = {p.id: _rmd.rmd(traditional[p.id], ages[p.id])
+                for p in living if ages[p.id] >= p.rmd_age}
+        wages = sum(p.wages for p in living if ages[p.id] < p.retirement_age)
+        ss = _social_security(inp, year, death)
+        inc = YearIncome(year=year, filing=filing, ages=ages, wages=wages,
+                         social_security=ss, rmd=sum(rmds.values()),
+                         taxable_available=taxable)
+
+        for pid, amount in rmds.items():
+            traditional[pid] -= amount
+        tax = solve_year(inc, plan, inp.spending, sum(traditional.values()),
+                         sum(roth.values()), inp)
+
+        # Take money out of each account, owner by owner.
+        taxable -= tax.taxable_withdrawal
+        trad_share = _shares(traditional)
+        roth_share = _shares(roth)
+        for pid in traditional:
+            out = (tax.traditional_withdrawal + tax.conversion) * trad_share[pid]
+            traditional[pid] -= out
+        for pid in roth:
+            roth[pid] -= tax.roth_withdrawal * roth_share[pid]
+        for pid in traditional:
+            roth[pid] = roth.get(pid, 0.0) + tax.conversion * trad_share[pid]
+
+        # Cash left after spending and all tax goes to taxable money.
+        cash_in = (inc.wages + inc.social_security + inc.rmd
+                   + tax.taxable_withdrawal + tax.traditional_withdrawal
+                   + tax.roth_withdrawal)
+        cash_out = (inp.spending + tax.federal_tax + tax.state_tax
+                    + tax.penalty)
+        taxable += max(0.0, cash_in - cash_out)
+
+        # Savings go to the owner's account while the owner works.
+        for share in inp.savings_split:
+            owner = next((p for p in living if p.id == share.owner), None)
+            if owner is None or ages[owner.id] >= owner.retirement_age:
+                continue
+            amount = inp.annual_savings * share.share
+            if share.account_type == "tax_deferred":
+                traditional[owner.id] = traditional.get(owner.id, 0.0) + amount
+            elif share.account_type == "roth":
+                roth[owner.id] = roth.get(owner.id, 0.0) + amount
+            else:
+                taxable += amount
+
+        # Grow. Never let a balance go below zero.
+        g = 1 + inp.real_growth
+        taxable = max(0.0, taxable) * g
+        traditional = {k: max(0.0, v) * g for k, v in traditional.items()}
+        roth = {k: max(0.0, v) * g for k, v in roth.items()}
+
+        irmaa, irmaa_crossed = _irmaa(inp, year, ages, filing, tax, rows)
+        aca_subsidy, aca_crossed = _aca(inp, year, living, ages, tax, death)
+        flags = tuple(name for name, on in (
+            (FLAG_IRMAA, irmaa_crossed),
+            (FLAG_ACA, aca_crossed),
+            (FLAG_MONEY, tax.shortfall > 0)) if on)
+        rows.append(YearRow(
+            income=inc, tax=tax, irmaa=irmaa, aca_subsidy=aca_subsidy,
+            taxable_end=taxable, traditional_end=dict(traditional),
+            roth_end=dict(roth), flags=flags))
+
+    return Projection(plan=plan, rows=tuple(rows), projected_tables=projected)
+
+
+def _irmaa(inp: Inputs, year: int, ages: dict[str, int], filing: str,
+           tax: YearTax, rows: list[YearRow]) -> tuple[float | None, bool]:
+    """This year's IRMAA and whether this year's MAGI crossed a tier.
+
+    IRMAA is charged for each person aged 65 or older. It uses the MAGI from
+    two years before and the tiers for that year's filing status: joint
+    tiers for "mfj", single tiers for "single" and "qss". Before the first
+    row, MAGI comes from `prior_irmaa_magi` and the first row's filing status
+    is used. A missing MAGI or an empty tier list gives None: unknown, not
+    zero.
+
+    The tier flag is set when this year's MAGI is in a higher tier than last
+    year's, both read with this year's tiers, and this year's MAGI will set
+    IRMAA for someone, that is, someone alive now will be 65 or older two
+    years from now.
+    """
+    def tiers_for(status: str) -> list:
+        return inp.irmaa_joint if status == "mfj" else inp.irmaa_single
+
+    def magi_and_filing(y: int) -> tuple[float | None, str]:
+        if y >= inp.as_of_year:
+            row = rows[y - inp.as_of_year] if y < year else None
+            if row is None:
+                return tax.irmaa_magi, filing
+            return row.tax.irmaa_magi, row.income.filing
+        first_filing = rows[0].income.filing if rows else filing
+        return inp.prior_irmaa_magi.get(y), first_filing
+
+    seniors = sum(1 for a in ages.values() if a >= _hc.MEDICARE_AGE)
+    irmaa: float | None = 0.0
+    if seniors:
+        magi, status = magi_and_filing(year - _hc.IRMAA_LOOKBACK_YEARS)
+        tiers = tiers_for(status)
+        if magi is None or not tiers:
+            irmaa = None
+        else:
+            per_person = _hc.irmaa_position(magi, tiers).surcharge_monthly_per_person
+            irmaa = 12 * per_person * seniors
+
+    crossed = False
+    tiers_now = tiers_for(filing)
+    counts_later = any(a + _hc.IRMAA_LOOKBACK_YEARS >= _hc.MEDICARE_AGE
+                       for a in ages.values())
+    last_magi, _ = magi_and_filing(year - 1)
+    if tiers_now and counts_later and last_magi is not None:
+        crossed = _tier(tax.irmaa_magi, tiers_now) > _tier(last_magi, tiers_now)
+    return irmaa, crossed
+
+
+def _aca(inp: Inputs, year: int, living: list[Person], ages: dict[str, int],
+         tax: YearTax, death: _Death | None) -> tuple[float | None, bool]:
+    """This year's ACA subsidy, and whether income is over the limit.
+
+    A gap year is a year when a living person is retired and under 65.
+    Outside gap years the subsidy is None. The household is one person
+    smaller after the death year. The limit flag is set in a gap year when
+    income is so high that the subsidy is zero.
+
+    In a gap year the subsidy can still be None: `subsidy_at` gives None
+    when income is under the poverty line (Medicaid or the coverage gap).
+    """
+    gap = any(p.retirement_age <= ages[p.id] < _hc.MEDICARE_AGE for p in living)
+    if not gap:
+        return None, False
+    if inp.aca is None:
+        raise ValueError(f"{year} is a gap year but there are no ACA inputs")
+    size = inp.household_size
+    if death is not None and year > death.year:
+        size -= 1
+    point = _hc.subsidy_at(tax.aca_magi, size, inp.aca)
+    return point.subsidy, point.subsidy == 0
