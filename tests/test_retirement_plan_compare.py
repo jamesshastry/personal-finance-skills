@@ -99,14 +99,26 @@ def test_ties_keep_plan_order():
 
 
 def test_spending_is_identical_across_plans():
-    # Same spending in every plan. With no income and no growth, each plan
-    # must pay at least the spending in year one from its accounts.
+    # Every plan covers the same spending. Money out of accounts, less the
+    # tax paid, is the spending in year one for every plan. (No wages or
+    # Social Security here, and taxable money is large, so nothing else
+    # moves.)
     inp = big_trad()
+    net = []
     for r in C.compare(inp).results:
         row = r.projection.rows[0]
-        paid = (row.tax.taxable_withdrawal + row.tax.traditional_withdrawal
-                + row.tax.roth_withdrawal + row.income.rmd)
-        assert paid >= inp.spending - 1e-6
+        out = (row.tax.taxable_withdrawal + row.tax.traditional_withdrawal
+               + row.tax.roth_withdrawal + row.income.rmd)
+        net.append(out - row.tax.federal_tax - row.tax.state_tax
+                   - row.tax.penalty)
+    assert net == pytest.approx([inp.spending] * 4)
+
+
+def test_growth_alone_changes_end_balance():
+    low = C.compare(replace(big_trad(), real_growth=0.0))
+    high = C.compare(replace(big_trad(), real_growth=0.05))
+    for a, b in zip(low.results, high.results):
+        assert b.after_tax_to_heirs > a.after_tax_to_heirs
 
 
 def test_flags_list_crossing_years():
@@ -171,10 +183,63 @@ def test_unknown_irmaa_finding():
     assert any("IRMAA is not known" in f for f in r.findings)
 
 
+# ACA: poverty line 15_000 for one person. Subsidy shrinks as income rises.
+ACA = H.SubsidyParams(
+    fpl_base=15_000, fpl_per_additional=5_000, benchmark_premium_annual=12_000,
+    cliff_applies=False, applicable_pct_schedule=((1.0, 0.02), (4.0, 0.085)),
+    medicaid_expansion_state=True)
+
+
+def gap_household():
+    """Aged 62 in 2026, retired at 60: gap years 2026 to 2028."""
+    return replace(
+        household(person("p1", 1964, retire=60, claim=62, ss=20_000),
+                  taxable=1_000_000, traditional={"p1": 1_000_000}),
+        aca=ACA)
+
+
 def test_aca_lost_is_zero_for_none_plan():
-    r = C.compare(big_trad()).results[0]
-    assert all(a is None or a == 0.0 for a in r.aca_lost)
+    r = C.compare(gap_household()).results[0]
+    assert r.projection.plan == "none"
+    assert [a for a in r.aca_lost[:3]] == [0.0, 0.0, 0.0]
+    assert all(a is None for a in r.aca_lost[3:])
     assert r.lifetime_aca_lost == 0.0
+
+
+def test_aca_lost_is_none_outside_gap_years():
+    for r in C.compare(gap_household()).results:
+        assert all(a is None for a in r.aca_lost[3:])
+        assert all(a is not None for a in r.aca_lost[:3])
+
+
+def test_aca_lost_is_none_subsidy_minus_this_subsidy():
+    cmp = C.compare(gap_household())
+    base = by_plan(cmp)["none"].projection.rows
+    r = by_plan(cmp)["fill_22"]
+    for i in range(3):
+        row = r.projection.rows[i]
+        want = max(0.0, (base[i].aca_subsidy or 0.0) - (row.aca_subsidy or 0.0))
+        assert r.aca_lost[i] == pytest.approx(want)
+    assert r.aca_lost[0] > 0
+    assert r.lifetime_aca_lost == pytest.approx(
+        sum(a for a in r.aca_lost if a is not None))
+    assert r.lifetime_aca_lost > 0
+
+
+def test_aca_lost_matches_what_project_charged():
+    # `project` pays the lost subsidy out of balances. Each year's figure
+    # must be the one `project` used for its own charge.
+    from pf.retirement_plan import _lost_subsidy
+    from pf import healthcare as HC
+    cmp = C.compare(gap_household())
+    base = by_plan(cmp)["none"].projection.rows
+    for plan in ("fill_22", "fill_24"):
+        r = by_plan(cmp)[plan]
+        for i in range(3):
+            row = r.projection.rows[i]
+            point = HC.subsidy_at(row.tax.aca_magi, 1, ACA)
+            assert r.aca_lost[i] == pytest.approx(
+                _lost_subsidy(base[i].aca_subsidy, point))
 
 
 @pytest.fixture
@@ -209,8 +274,9 @@ def test_sensitivity_reports_six_cases():
 def test_sensitivity_matches_compare():
     inp = big_trad(heirs=0.40)
     out = C.sensitivity(inp, 0.30)
-    g, h, w = out[0]
-    assert w == C.compare(replace(inp, real_growth=g, heirs_rate=h)).ranked[0]
+    for g, h, w in out:
+        assert w == C.compare(
+            replace(inp, real_growth=g, heirs_rate=h)).ranked[0]
 
 
 def test_sensitivity_says_when_winner_changes():

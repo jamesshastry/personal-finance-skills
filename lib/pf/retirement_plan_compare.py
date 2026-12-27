@@ -58,10 +58,14 @@ def _aca_lost(rows, base_rows, is_base: bool) -> tuple[float | None, ...]:
     for row, base in zip(rows, base_rows):
         if row.aca_subsidy is None and base.aca_subsidy is None:
             out.append(None)
-        elif is_base or row.aca_subsidy is None:
-            out.append(0.0)   # same rule as `project`: no figure, nothing lost
+        elif is_base:
+            out.append(0.0)
         else:
-            out.append(max(0.0, (base.aca_subsidy or 0.0) - row.aca_subsidy))
+            # Same rule as `project`: a missing figure counts as 0 on both
+            # sides, so the loss is the whole `none` subsidy if this plan
+            # has none.
+            out.append(max(0.0, (base.aca_subsidy or 0.0)
+                           - (row.aca_subsidy or 0.0)))
     return tuple(out)
 
 
