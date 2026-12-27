@@ -98,9 +98,10 @@ def _summary(w: cli.Writer, inp: RI.Inputs, comp: RC.Comparison) -> None:
         if short:
             w("Money left to heirs after tax is taxable + Roth + traditional "
               f"× (1 − {pct(inp.heirs_rate)}), at the end of {last}. Spending "
-              f"of {m(inp.spending)} a year could not be fully paid in every "
-              "plan. So the plans are ranked first by the spending left "
-              "unpaid, least first, and then by money left to heirs.")
+              f"of {m(inp.spending)} a year could not be fully paid in "
+              f"{'any plan' if best.unpaid_spending > 0 else 'some plans'}. "
+              "So the plans are ranked first by the spending left unpaid, "
+              "least first, and then by money left to heirs.")
         else:
             w("Money left to heirs after tax is taxable + Roth + traditional "
               f"× (1 − {pct(inp.heirs_rate)}), at the end of {last}. "
@@ -121,8 +122,8 @@ def _summary(w: cli.Writer, inp: RI.Inputs, comp: RC.Comparison) -> None:
                  "Heirs' tax"], rows)
         w()
         if short:
-            w("Unpaid spending is the spending, IRMAA, and lost subsidy that "
-              "no account could pay, added up over all years. \"Money runs "
+            w("Unpaid spending is the spending, tax, IRMAA, and lost subsidy "
+              "that no account could pay, added up over all years. \"Money runs "
               "out\" is the first year it happens.")
             w()
         w("Lifetime tax is federal tax, state tax, and any early withdrawal "

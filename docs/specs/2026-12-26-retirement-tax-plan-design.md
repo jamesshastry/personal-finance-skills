@@ -551,7 +551,7 @@ Final whole-branch review. Changes, each a controller ruling:
 
 - Ranking puts the least unpaid spending first when money runs out (REQ-016).
 - A full retirement age may be a fraction of a year. A new optional field,
-  `retirement_tax_plan.spouse_full_retirement_age`, covers a spouse born 1955 to 1959.
+  `retirement_tax_plan.spouse_full_retirement_age`, covers a spouse born 1951 to 1959.
 - A dependent counts as a child, for the surviving-spouse status and the ACA household, only
   while under 19 (REQ-010).
 - The spousal top-up starts only once the worker has filed too.

@@ -380,3 +380,15 @@ def test_medicaid_years_in_an_expansion_state():
 def test_no_medicaid_years_outside_an_expansion_state():
     for r in C.compare(medicaid_household(False)).results:
         assert r.medicaid_years == ()
+
+
+def test_a_shortfall_of_a_few_cents_is_not_money_running_out(older_inputs):
+    from dataclasses import replace as dc_replace
+    from pf.retirement_plan import project
+    base = project(older_inputs, "none")
+    first = base.rows[0]
+    tiny = dc_replace(first, tax=dc_replace(first.tax, shortfall=0.3))
+    proj = dc_replace(base, rows=(tiny, *base.rows[1:]))
+    result = C._result(proj, base, older_inputs.heirs_rate)
+    assert result.unpaid_spending == 0
+    assert result.first_shortfall_year is None

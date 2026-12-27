@@ -423,3 +423,20 @@ def test_winner_that_pays_all_spending_is_said_when_others_run_out(tmp_path):
     assert "Unpaid spending" in summary
     first = next(l for l in summary.splitlines() if l.startswith("| 1 |"))
     assert "| $0 | never |" in first
+
+
+def test_broke_summary_says_no_plan_paid_everything(broke_report):
+    summary = section(broke_report, "Summary")
+    assert "could not be fully paid in any plan" in summary
+
+
+def test_mixed_summary_says_only_some_plans_ran_short(tmp_path):
+    data = older()
+    data["household"]["annual_spending"] = 112500
+    p = run(write(tmp_path, data))
+    assert p.returncode == 0, p.stderr
+    summary = section(p.stdout, "Summary")
+    assert "Money runs out in some other plans" in summary
+    assert "could not be fully paid in some plans" in summary
+    assert "in any plan" not in summary
+    assert "tax, IRMAA, and lost subsidy" in summary

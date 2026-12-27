@@ -107,19 +107,21 @@ def _result(proj: Projection, base: Projection, heirs_rate: float,
         after_tax_to_heirs=other + traditional * (1 - heirs_rate),
         flagged_years=tuple(r.income.year for r in rows
                             if FLAG_IRMAA in r.flags or FLAG_ACA in r.flags),
-        unpaid_spending=sum(r.tax.shortfall for r in rows),
+        # Whole dollars, so a shortfall of a few cents (float noise from
+        # the year solver) never counts as money running out.
+        unpaid_spending=float(round(sum(r.tax.shortfall for r in rows))),
         first_shortfall_year=next((r.income.year for r in rows
-                                   if r.tax.shortfall > 0), None),
+                                   if r.tax.shortfall >= 0.5), None),
         medicaid_years=_medicaid_years(base, expansion),
     )
 
 
 def _rank(results: tuple[PlanResult, ...]) -> tuple[str, ...]:
     """Best first: the least unpaid spending, then the most left to heirs
-    after tax. A tie keeps the PLANS order. Unpaid spending is compared in
+    after tax. A tie keeps the PLANS order. Unpaid spending is already in
     whole dollars, so float noise cannot change the order."""
     order = sorted(range(len(results)),
-                   key=lambda i: (round(results[i].unpaid_spending),
+                   key=lambda i: (results[i].unpaid_spending,
                                   -results[i].after_tax_to_heirs, i))
     return tuple(results[i].projection.plan for i in order)
 
