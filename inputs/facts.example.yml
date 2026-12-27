@@ -95,6 +95,8 @@ household:
       retirement_eligible: true
       titled_to: individual
       account_type: tax_deferred
+      # Whose account it is. RMDs are worked out per owner, by the owner's age.
+      owner: a1
       wash_sale_policy_applied: null
       holdings:
         - { asset_class: us_equity,   value: 200000 }
@@ -575,6 +577,13 @@ assumptions:
     - { magi_threshold: 218000, part_b_monthly: 74.00, part_d_monthly: 13.70 }
     - { magi_threshold: 274000, part_b_monthly: 185.00, part_d_monthly: 35.30 }
     - { magi_threshold: 342000, part_b_monthly: 295.90, part_d_monthly: 57.00 }
+  # Single-filer tiers, read by retirement-tax-plan for a single filer and
+  # for the survivor after the first death. Example values only: the same
+  # surcharges as the joint tiers above, at half of each joint threshold.
+  irmaa_tiers_single:
+    - { magi_threshold: 109000, part_b_monthly: 74.00, part_d_monthly: 13.70 }
+    - { magi_threshold: 137000, part_b_monthly: 185.00, part_d_monthly: 35.30 }
+    - { magi_threshold: 171000, part_b_monthly: 295.90, part_d_monthly: 57.00 }
 
 equity_comp:
   employer: Northwind
@@ -592,7 +601,30 @@ equity_comp:
 retirement:
   planned_retirement_age: 60
   annual_savings: 42000
-  ss_claim_age: null
+  # CLAIM-AT-FRA CASE — the primary claims at full retirement age. This
+  # closes the Roth conversion window at 67 rather than at 70.
+  ss_claim_age: 67
+
+# Values that exist nowhere else in this file, read by retirement-tax-plan.
+# Made up for the example household. Money is in today's dollars.
+retirement_tax_plan:
+  spouse_retirement_age: 60
+  spouse_claim_age: 67
+  wages_by_member: { a1: 180000, a2: 0 }
+  # Shares of retirement.annual_savings. They must add to 1. Each share goes
+  # to its owner's account of that type and stops when the owner retires.
+  savings_split:
+    - { owner: a1, account_type: tax_deferred, share: 0.7 }
+    - { owner: a2, account_type: roth, share: 0.1 }
+    - { owner: a1, account_type: taxable, share: 0.2 }
+  real_growth_rate: 0.04
+  inflation_rate: 0.025
+  heirs_tax_rate: 0.24
+  # FIRST-DEATH CASE — the survivor moves to single brackets. Use the word
+  # not_modelled to leave it out; null would mean nobody has looked.
+  first_death: { member: a1, age: 85 }
+  # prior_irmaa_magi is optional and left out: nobody here is near 65, so
+  # no IRMAA year needs income from before meta.as_of.
 
 # Canonical nominal cash-flow scenarios. These figures are deliberately
 # synthetic and non-round; the reconciliation tests rely on that shape.
@@ -1377,10 +1409,11 @@ social_security:
     family_maximum: 5600
   payable_abroad: null          # null = nobody has checked. Not "yes".
   totalization_agreement: false
-  # UNRECORDED CASE — the spouse's own statement has never been pulled (four
-  # credits; there may be nothing to project). Unknown, not zero: the skill
-  # names the 50%-of-PIA threshold instead of a verdict.
-  spouse_own_projected_monthly: null
+  # FUTILE-CREDITS CASE — the spouse's own statement projects a small benefit
+  # (four credits so far). It is below half the worker's PIA, so further
+  # credits do not raise the household total. The null branch, where the
+  # skill names the 50%-of-PIA threshold instead, is covered by unit tests.
+  spouse_own_projected_monthly: 400
 
 property_review:
   # The household lives in TX; this candidate is in California. Disclosure law

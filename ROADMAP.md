@@ -69,7 +69,7 @@ answer.
 | 5h · Return preparation *(workpapers, not filings)* | `federal-tax-return` · `ca-tax-return` · `india-tax-return` · `llc-tax-return` | ✅ shipped |
 | 0 · Status *(cross-cutting)* | `citizenship-status-review` | ✅ shipped — closes `REVIEW.md` A1 |
 | 6 · Concentration | `employer-concentration-risk` · `equity-comp-review` | ✅ shipped |
-| 7 · Retirement adequacy | `retirement-readiness` · `withdrawal-sequencing` · `roth-conversion-window` · `social-security-timing` | ✅ shipped |
+| 7 · Retirement adequacy | `retirement-readiness` · `withdrawal-sequencing` · `roth-conversion-window` · `social-security-timing` · `retirement-tax-plan` | ✅ shipped |
 | 8 · Housing | `housing-affordability` · `home-offer-strategy` · `rent-vs-buy` · `mortgage-review` · `ca-sfh-disclosure-review` · `ca-condo-hoa-disclosure-review` | ✅ shipped |
 | 9 · Education | `education-funding` | ✅ shipped |
 | 9 · Education | `student-aid-index` | ✅ shipped |
@@ -347,12 +347,14 @@ use them; copying every README arrow into code would create a second catalog,
 not orchestration. A later `household-review` enhancement can use registered
 edges to show the relevant next chain after ranking a live issue.
 
-Three possible skill gaps remain evidence-gated rather than scheduled:
+The retirement transition plan has shipped as `retirement-tax-plan`. It
+compares four Roth conversion plans year by year, with Social Security, RMDs,
+ACA, Medicare IRMAA, taxes, and the first death, and ranks them by money left
+to heirs after tax. The design is in
+`docs/specs/2026-12-26-retirement-tax-plan-design.md`.
 
-- **Retirement transition plan.** A year-by-year decision across Social
-  Security, withdrawals, Roth conversions, ACA, Medicare/IRMAA, and taxes would
-  own a result none of those specialist reports owns separately. This is the
-  strongest candidate for a new analytical skill.
+Two possible skill gaps remain evidence-gated rather than scheduled:
+
 - **Annual review and implementation cycle.** This is justified only if it owns
   action status, due dates, completed recommendations, and rerun triggers. A
   report that merely bundles `household-review` and `financial-history-review`

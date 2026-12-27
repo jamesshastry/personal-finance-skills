@@ -52,7 +52,7 @@ IRMAA is priced from a return filed two years earlier, which puts it in direct t
 
 *`roth-conversion-window` · `aca-subsidy-optimization` — 5 overlapping year(s), ages 60–65.*
 
-`roth-conversion-window` reports a window at ages 60–70 and tells you to **raise** taxable income inside it. Premium tax credits taper against MAGI, so for ages 60–65 this skill tells you to **suppress** exactly the same number. **5 years are governed by both instructions.**
+`roth-conversion-window` reports a window at ages 60–67 and tells you to **raise** taxable income inside it. Premium tax credits taper against MAGI, so for ages 60–65 this skill tells you to **suppress** exactly the same number. **5 years are governed by both instructions.**
 
 - **The taper is an unlisted marginal tax rate of 16.9%.** Every extra dollar of MAGI in a gap year loses that much premium credit, *on top of* the income tax on the conversion. A conversion filling a 12% bracket is therefore being done at roughly 29%, and one filling a 22% bracket at roughly 39%. Neither figure appears in any bracket table.
 
@@ -62,9 +62,9 @@ IRMAA is priced from a return filed two years earlier, which puts it in direct t
 
 ### IRMAA two-year lookback vs Roth conversion window
 
-*`roth-conversion-window` · `medicare-enrollment-timing` — 7 overlapping year(s), ages 63–70.*
+*`roth-conversion-window` · `medicare-enrollment-timing` — 4 overlapping year(s), ages 63–67.*
 
-IRMAA is set from the return filed **2 years earlier**, so MAGI from age 63 onward prices Medicare premiums from 65 onward. Conversions at ages 63–70 raise premiums two years later — **7 years of the window are affected.**
+IRMAA is set from the return filed **2 years earlier**, so MAGI from age 63 onward prices Medicare premiums from 65 onward. Conversions at ages 63–67 raise premiums two years later — **4 years of the window are affected.**
 
 - **IRMAA is a step, not a slope.** One dollar over a threshold costs the whole surcharge for the year, on both Part B and Part D, per person. For a couple that doubles it. The thresholds are annual figures and are deliberately not held in this repository — supply `assumptions.irmaa_tiers` to have the distance to the next step computed.
 

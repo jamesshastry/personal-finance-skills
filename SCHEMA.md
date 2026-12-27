@@ -664,6 +664,51 @@ boundary.
 taxes are missing, and the error is large. A skill that guessed would produce a confident,
 badly wrong retirement date.
 
+`ss_claim_age` is the primary's planned claim age. `roth-conversion-window` closes the window at
+it, and `retirement-tax-plan` starts the primary's benefit at it. `null` means undecided, and
+`retirement-tax-plan` stops rather than picking one.
+
+---
+
+## `retirement_tax_plan` — required by `retirement-tax-plan`
+
+This block holds only values that exist nowhere else in the file. The skill also reads
+`retirement.*`, `social_security.*`, `household.annual_spending`, `assumptions.state_tax_rate`,
+and the IRMAA tiers.
+
+```yaml
+retirement_tax_plan:
+  spouse_retirement_age: 60        # married couples only
+  spouse_claim_age: 67             # married couples only
+  wages_by_member: { a1: 180000, a2: 0 }   # today's dollars a year, until each retires
+  savings_split:                   # shares of retirement.annual_savings; must add to 1
+    - { owner: a1, account_type: tax_deferred, share: 0.7 }
+    - { owner: a2, account_type: roth, share: 0.1 }
+    - { owner: a1, account_type: taxable, share: 0.2 }
+  real_growth_rate: 0.04           # growth after inflation, the same every year
+  inflation_rate: 0.025            # shrinks the thresholds fixed in law
+  heirs_tax_rate: 0.24             # tax heirs pay on traditional money left at the end
+  first_death: { member: a1, age: 85 }   # married couples only; or the word not_modelled
+  prior_irmaa_magi: { 2025: 0, 2026: 0 } # optional; income from before meta.as_of
+```
+
+- **`wages_by_member`** needs a figure for the primary and, for a couple, the spouse. A member
+  with no wages is `0`, not missing.
+- **`savings_split`** sends each share of `retirement.annual_savings` to its owner's account of
+  that type (`tax_deferred`, `roth`, or `taxable`). A share stops in the year its owner
+  retires. The shares must add to 1, or the skill stops. Pre-tax shares lower taxable wages.
+- **`spouse_retirement_age`, `spouse_claim_age`, and `first_death`** are needed only when a
+  `spouse` member exists. The spouse's benefit comes from
+  `social_security.spouse_own_projected_monthly`, which is then needed too.
+- **`first_death` uses a word, not `null`, for "not modelled."** In this file `null` means
+  nobody has looked yet. With a member and age, the survivor files jointly in the year of death,
+  then single (or as a qualifying surviving spouse for two years when a dependent is listed).
+- **`prior_irmaa_magi`** is optional. IRMAA looks back two years. Without it, IRMAA in the
+  first two years is shown as unknown and left out of the totals. It is never counted as zero.
+
+ACA inputs (`assumptions.fpl_base` and the rest) are needed when anyone is retired and under 65
+in any year. Every tax-deferred and Roth row in `household.balance_sheet` needs an `owner`.
+
 ---
 
 ## `cash_flow` — required by `housing-affordability`
@@ -2038,6 +2083,10 @@ spent*; `account_type` answers *what happens when it is*. Both are needed:
 asset location, the cost of a rebalancing trade, and the severity of a wash
 sale all turn on the wrapper, not on liquidity.
 
+**`owner`** names the member id whose account a `tax_deferred` or `roth` row is.
+`retirement-tax-plan` needs it on every such row, because RMDs are worked out per owner, by the
+owner's age. A joint owner is not possible for these accounts.
+
 `education` accounts are **excluded** from the household allocation. Money
 committed to a dated obligation has its own glide path; counting a 529 as
 household equity overstates the risk the household can carry.
@@ -2440,6 +2489,8 @@ assumptions:
   expected_magi_in_gap_years: 118000
   irmaa_tiers:                     # optional; omit and the step is not sized
     - { magi_threshold: 218000, part_b_monthly: 74.00, part_d_monthly: 13.70 }
+  irmaa_tiers_single:              # single filer; read by retirement-tax-plan
+    - { magi_threshold: 109000, part_b_monthly: 74.00, part_d_monthly: 13.70 }
 
   # ── cluster 17: life transitions ──
   capital_gains_rate: 0.15
@@ -2462,6 +2513,13 @@ present, prints no private values, and requires official groups to cite exact
 URLs. `verified_on` means every active value in that group was checked; do not
 date a partial review. Household-specific rates may cite a return, tax-software
 projection, marketplace quote, or professional rather than a public URL.
+
+### `irmaa_tiers_single` sits next to the joint tiers
+
+It has the same shape as `irmaa_tiers`, with the thresholds for a single filer.
+`retirement-tax-plan` needs it for a single filer, and for a couple when
+`retirement_tax_plan.first_death` is given, because the survivor moves to the
+single tiers. Copy both lists from the same year's published table.
 
 ### `standard_deduction` accepts two shapes
 

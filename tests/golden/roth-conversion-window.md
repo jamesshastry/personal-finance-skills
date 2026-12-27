@@ -1,15 +1,15 @@
 # Roth conversion window
 
-**A 10-year window: ages 60 to 70.**
+**A 7-year window: ages 60 to 67.**
 
 |  |  |
 |---|---|
 | Planned retirement | 60 |
 | RMDs begin | 75 |
 | Social Security latest | 70 |
-| **Window closes** | **70** |
+| **Window closes** | **67** |
 
-- **A 10-year window, roughly ages 60 to 70.** Employment income has stopped; RMDs and benefits have not started. These are usually the lowest-taxable-income years of an entire adult life, and the brackets they leave empty are used or wasted — they do not carry forward.
+- **A 7-year window, roughly ages 60 to 67.** Employment income has stopped; RMDs and benefits have not started. These are usually the lowest-taxable-income years of an entire adult life, and the brackets they leave empty are used or wasted — they do not carry forward.
 
 - **Convert to fill a bracket, not to a fixed amount.** Compute the headroom to the top of the target bracket each year and convert that much. A fixed annual figure either wastes headroom or spills into the next bracket.
 

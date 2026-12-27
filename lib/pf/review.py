@@ -309,6 +309,8 @@ from . import property as _property  # noqa: E402
 from . import realestate as _re  # noqa: E402
 from . import reporting as _reporting  # noqa: E402
 from . import retirement as _retire  # noqa: E402
+from . import retirement_plan_compare as _rtp  # noqa: E402
+from . import retirement_plan_inputs as _rtp_inputs  # noqa: E402
 from . import ssa as _ssa  # noqa: E402
 from . import status as _status  # noqa: E402
 from . import survivor as _survivor  # noqa: E402
@@ -1206,6 +1208,26 @@ def _roth_conversion_window(data: dict) -> "Outcome":
                    f"A {win.years}-year window: ages {win.opens_age} to {win.closes_age} — fill brackets, do not convert on schedule",
                    TIER_OPTIMISE, detail="; ".join(win.findings))
     return ok(skill, "No conversion window at these ages")
+
+
+# retirement-tax-plan: mirrors run.py build() calling _rtp_inputs.from_facts and _rtp.compare; optimise when a conversion plan wins, because the gain is a lifetime figure left to heirs, not dollars per year, and nothing expires; optimise also when from_facts names missing conditional fields, the same stop the runner makes; ok when no conversion plan beats doing nothing or all four plans are the same.
+def _retirement_tax_plan(data: dict) -> "Outcome":
+    skill = "retirement-tax-plan"
+    inp = _rtp_inputs.from_facts(data)
+    if isinstance(inp, list):
+        return act(skill,
+                   "Retirement tax plan cannot run yet: needed facts are missing",
+                   TIER_OPTIMISE, detail="Add: " + ", ".join(inp) + ".")
+    comp = _rtp.compare(inp)
+    if comp.identical:
+        out = ok(skill, "All four conversion plans are the same: there is no traditional money to convert")
+    elif comp.ranked[0] == _rtp.BASE_PLAN:
+        out = ok(skill, "No conversion plan leaves more to heirs after tax than doing nothing")
+    else:
+        out = act(skill, comp.findings[0], TIER_OPTIMISE,
+                  detail="Ranked by money left to heirs after tax, with the same spending in every plan.")
+    out.findings.extend(comp.findings[1:])
+    return out
 
 
 # withdrawal-sequencing: mirrors run.py lines 17-28 calling _lim.retirement_ages/_retire.drawdown_guidance with the same balance-sheet name scan and tier-total guards; tier because missing-balance findings are structural gaps with no priced annual figure and no deadline objects, so optimise.
@@ -3103,6 +3125,7 @@ ADAPTERS: dict[str, Callable[[dict], Outcome]] = {
     "rental-deal-underwriting": _rental_deal_underwriting,
     "renters-homeowners-review": _renters_homeowners_review,
     "retirement-readiness": _retirement_readiness,
+    "retirement-tax-plan": _retirement_tax_plan,
     "roth-conversion-window": _roth_conversion_window,
     "roth-portability-check": _roth_portability_check,
     "social-security-timing": _social_security_timing,

@@ -21,6 +21,28 @@ if str(_ROOT / "lib") not in sys.path:
 from pf import facts as F  # noqa: E402
 
 
+class MissingFacts(Exception):
+    """Raised by a `build` that finds needed facts missing only after a
+    deeper check (for example a field that is needed only for a married
+    couple). `run` stops the same way it stops for `required`: it names each
+    field once and exits 1."""
+
+    def __init__(self, paths: list[str]) -> None:
+        super().__init__(", ".join(paths))
+        self.paths = list(dict.fromkeys(paths))
+
+
+def _stop_missing(w: "Writer", missing: list[str], hint: str) -> int:
+    w("## Stopped — missing required facts")
+    w()
+    for m in missing:
+        w(f"- `{m}`")
+    w()
+    w(hint)
+    print(w.render())
+    return 1
+
+
 class Writer:
     """Accumulates markdown lines. `w("text")` reads better than list.append."""
 
@@ -78,16 +100,15 @@ def run(
 
     pre = F.require(data, required)
     if not pre.ok:
-        w("## Stopped — missing required facts")
-        w()
-        for m in pre.missing:
-            w(f"- `{m}`")
-        w()
-        w(missing_hint)
-        print(w.render())
-        return 1
+        return _stop_missing(w, pre.missing, missing_hint)
 
-    build(data, w)
+    try:
+        build(data, w)
+    except MissingFacts as e:
+        stopped = Writer()
+        stopped(f"# {title}")
+        stopped()
+        return _stop_missing(stopped, e.paths, missing_hint)
     if args.structured_output:
         if not skill_id or not (w.metrics or w.structured_findings):
             print("ERROR: this skill does not emit structured results", file=sys.stderr)

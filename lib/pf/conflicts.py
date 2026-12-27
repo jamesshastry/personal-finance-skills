@@ -213,7 +213,8 @@ REGISTRY: tuple[Conflict, ...] = (
     ),
     Conflict(
         key="conversions-vs-aca",
-        skills=("roth-conversion-window", "aca-subsidy-optimization"),
+        skills=("roth-conversion-window", "aca-subsidy-optimization",
+                "retirement-tax-plan"),
         tension="One says **raise** taxable income in early retirement to fill "
                 "low brackets before RMDs. The other says **suppress** "
                 "modified AGI in those same years, because the premium tax "
@@ -230,11 +231,13 @@ REGISTRY: tuple[Conflict, ...] = (
                    "RMDs — but that window may be short, which is exactly the "
                    "trade-off.",
         applies=_retires_before_medicare,
-        quantified_by="lib/pf/healthcare.py — magi_conflicts()",
+        quantified_by="lib/pf/healthcare.py — magi_conflicts(); "
+                      "lib/pf/retirement_plan_compare.py — compare()",
     ),
     Conflict(
         key="conversions-vs-irmaa",
-        skills=("roth-conversion-window", "medicare-enrollment-timing"),
+        skills=("roth-conversion-window", "medicare-enrollment-timing",
+                "retirement-tax-plan"),
         tension="Conversions raise MAGI. IRMAA surcharges look back **two "
                 "years**, so income at 63 sets Medicare premiums at 65.",
         trigger="Any conversion in the two years before Medicare enrolment, "
@@ -247,7 +250,8 @@ REGISTRY: tuple[Conflict, ...] = (
         # A registry that always fires trains the reader to skip it. No
         # pre-tax balance means nothing to convert.
         applies=_has_pretax_balance,
-        quantified_by="lib/pf/healthcare.py — magi_conflicts()",
+        quantified_by="lib/pf/healthcare.py — magi_conflicts(); "
+                      "lib/pf/retirement_plan_compare.py — compare()",
     ),
     Conflict(
         key="salary-vs-solo401k",

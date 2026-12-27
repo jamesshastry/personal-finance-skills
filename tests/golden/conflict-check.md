@@ -4,7 +4,7 @@ Every skill here is individually correct and each is tested in isolation. **Noth
 
 A household running one skill sees confident advice and no hint the other exists. That is worse than either skill being wrong, because there is nothing on the page to be suspicious of.
 
-**19 conflict(s) live for this household**, involving 23 skills.
+**19 conflict(s) live for this household**, involving 24 skills.
 
 ## `probate-exposure` ⇄ `citizenship-status-review`
 
@@ -14,7 +14,7 @@ A household running one skill sees confident advice and no hint the other exists
 
 **How to resolve it.** Do not let the probate answer drive the titling decision on its own. Probate cost is a known, bounded, one-off administrative fee; a mishandled transfer to a non-citizen spouse is a tax question with a much wider range and a QDOT may be the instrument that actually belongs here. Establish the status question first — it is cheap — then decide titling. This registry entry does not decide it, and neither skill should.
 
-## `roth-conversion-window` ⇄ `aca-subsidy-optimization`
+## `roth-conversion-window` ⇄ `aca-subsidy-optimization` ⇄ `retirement-tax-plan`
 
 **The tension.** One says **raise** taxable income in early retirement to fill low brackets before RMDs. The other says **suppress** modified AGI in those same years, because the premium tax credit tapers as MAGI rises.
 
@@ -22,9 +22,9 @@ A household running one skill sees confident advice and no hint the other exists
 
 **How to resolve it.** Price it rather than choosing a side. Each converted dollar costs tax now *and* some subsidy now, and saves tax later. The subsidy loss is immediate and certain; the conversion benefit is deferred and depends on future rates. A common shape is to convert lightly or not at all until Medicare starts, then convert hard between 65 and RMDs — but that window may be short, which is exactly the trade-off.
 
-> **Sized elsewhere.** `lib/pf/healthcare.py — magi_conflicts()` computes the overlap and, where the inputs allow, the cost. This entry says the conflict exists; that one says how much it is worth.
+> **Sized elsewhere.** `lib/pf/healthcare.py — magi_conflicts(); lib/pf/retirement_plan_compare.py — compare()` computes the overlap and, where the inputs allow, the cost. This entry says the conflict exists; that one says how much it is worth.
 
-## `roth-conversion-window` ⇄ `medicare-enrollment-timing`
+## `roth-conversion-window` ⇄ `medicare-enrollment-timing` ⇄ `retirement-tax-plan`
 
 **The tension.** Conversions raise MAGI. IRMAA surcharges look back **two years**, so income at 63 sets Medicare premiums at 65.
 
@@ -32,7 +32,7 @@ A household running one skill sees confident advice and no hint the other exists
 
 **How to resolve it.** IRMAA tiers are **cliffs, not slopes** — a dollar over a threshold costs the whole step. Size each conversion to the headroom under the next tier rather than to a round number, and remember the lookback means this year's conversion shows up on a premium bill two years from now.
 
-> **Sized elsewhere.** `lib/pf/healthcare.py — magi_conflicts()` computes the overlap and, where the inputs allow, the cost. This entry says the conflict exists; that one says how much it is worth.
+> **Sized elsewhere.** `lib/pf/healthcare.py — magi_conflicts(); lib/pf/retirement_plan_compare.py — compare()` computes the overlap and, where the inputs allow, the cost. This entry says the conflict exists; that one says how much it is worth.
 
 ## `entity-structure-comparison` ⇄ `solo-retirement-plan-choice`
 
