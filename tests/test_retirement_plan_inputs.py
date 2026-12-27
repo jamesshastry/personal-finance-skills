@@ -241,3 +241,12 @@ def test_typeless_row_that_could_be_an_account_is_named(older_couple, extra):
         {"id": "x", "value": 1000, **extra})
     assert "household.balance_sheet[7].account_type" in I.from_facts(
         older_couple)
+
+
+def test_first_death_before_first_year_is_named(older_couple):
+    fd = older_couple["retirement_tax_plan"]["first_death"]
+    member = next(m for m in older_couple["household"]["members"]
+                  if m["id"] == fd["member"])
+    year = int(str(older_couple["meta"]["as_of"])[:4])
+    fd["age"] = year - member["birth_year"] - 1
+    assert "retirement_tax_plan.first_death" in I.from_facts(older_couple)

@@ -22,7 +22,7 @@ turns 95, and carries the balances from one year to the next.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from . import federal_return as _fr
 from . import healthcare as _hc
@@ -271,7 +271,8 @@ class YearRow:
     is missing. `aca_subsidy` is None outside gap years. In a gap year it
     is also None when income is under the poverty line, because
     `subsidy_at` gives no figure there (Medicaid or the coverage gap).
-    `income.wages` is wages after tax-deferred savings.
+    `income.wages` is wages after tax-deferred savings. Known IRMAA and
+    any lost ACA subsidy are already paid out of the end balances.
     """
     income: YearIncome
     tax: YearTax
@@ -306,7 +307,11 @@ def _first_death(inp: Inputs) -> _Death | None:
     if len(deceased) != 1 or len(others) != 1:
         raise ValueError(f"first death names {pid!r}, which is not one of "
                          "the two adults")
-    return _Death(deceased[0], others[0], deceased[0].birth_year + age)
+    year = deceased[0].birth_year + age
+    if year < inp.as_of_year:
+        raise ValueError(f"first death of {pid!r} at age {age} is in {year}, "
+                         f"before the first year {inp.as_of_year}")
+    return _Death(deceased[0], others[0], year)
 
 
 def _alive(p: Person, year: int, death: _Death | None) -> bool:
@@ -407,8 +412,19 @@ def project(inp: Inputs, plan: str) -> Projection:
     accounts, and the conversion, is split across owners in proportion to
     their balances.
 
+    IRMAA and lost ACA subsidy are paid like spending, so they lower the
+    end balances. Known IRMAA is added to the year's outlay; unknown IRMAA
+    (None) is not. In a gap year, a plan other than `none` also pays the
+    subsidy it loses against the `none` plan in the same year:
+    max(0, subsidy under `none` - subsidy under this plan). To find it,
+    `project` first runs the `none` plan. The `none` plan loses nothing.
+
+    In a year that runs short, the Roth saving is skipped first. The
+    shortfall left is unpaid spending, IRMAA, or lost subsidy.
+
     After the first death, the deceased's accounts move to the survivor at
-    the start of the next year. The survivor's age then sets the RMD.
+    the start of the next year. The survivor's age then sets the RMD. A
+    death year before the first year is refused.
     """
     if plan not in PLANS:
         raise ValueError(f"unknown plan {plan!r}; expected one of {PLANS}")
@@ -423,8 +439,15 @@ def project(inp: Inputs, plan: str) -> Projection:
         traditional.setdefault(p.id, 0.0)
         roth.setdefault(p.id, 0.0)
 
+    # The lost subsidy is measured against the no-conversion plan.
+    baseline: dict[int, float | None] = {}
+    if plan != "none":
+        baseline = {r.income.year: r.aca_subsidy
+                    for r in project(inp, "none").rows}
+
     rows: list[YearRow] = []
     projected = False
+    last_gap_over: bool | None = None    # None: no gap year yet
     for year in range(first, last + 1):
         projected = projected or _fr.table_for(year)[1]
 
@@ -452,9 +475,36 @@ def project(inp: Inputs, plan: str) -> Projection:
 
         for pid, amount in rmds.items():
             traditional[pid] -= amount
-        outlay = inp.spending + sum(roth_savings.values())
-        tax = solve_year(inc, plan, outlay, sum(traditional.values()),
-                         sum(roth.values()), inp)
+
+        # IRMAA is set by MAGI from two years ago, so it is known before
+        # the year is solved. It is paid like spending. Unknown IRMAA is
+        # not paid; the report lists those years.
+        irmaa = _irmaa_cost(inp, year, ages, filing, rows)
+        roth_saving = sum(roth_savings.values())
+        base_outlay = inp.spending + roth_saving + (irmaa or 0.0)
+
+        # Lost ACA subsidy is paid like spending too. Paying it can take
+        # more from the traditional account, which raises MAGI and loses
+        # more subsidy, so solve again until it stops moving.
+        size = _gap_household_size(inp, year, living, ages, death)
+        lost = 0.0
+        for _ in range(MAX_PASSES):
+            tax = solve_year(inc, plan, base_outlay + lost,
+                             sum(traditional.values()), sum(roth.values()), inp)
+            point = (None if size is None
+                     else _hc.subsidy_at(tax.aca_magi, size, inp.aca))
+            want = _lost_subsidy(baseline.get(year), point)
+            if abs(want - lost) < TOLERANCE:
+                break
+            lost = want
+        else:
+            # Out of passes: solve once more so the payment and the tax
+            # agree with each other.
+            tax = solve_year(inc, plan, base_outlay + lost,
+                             sum(traditional.values()), sum(roth.values()), inp)
+            point = (None if size is None
+                     else _hc.subsidy_at(tax.aca_magi, size, inp.aca))
+        outlay = base_outlay + lost
 
         # Take money out of each account, owner by owner.
         taxable -= tax.taxable_withdrawal
@@ -468,7 +518,8 @@ def project(inp: Inputs, plan: str) -> Projection:
         for pid in traditional:
             roth[pid] = roth.get(pid, 0.0) + tax.conversion * trad_share[pid]
 
-        # Cash left after spending and all tax goes to taxable money.
+        # Cash left after spending, savings, and all tax goes to taxable
+        # money. In a short year there is none.
         cash_in = (inc.wages + inc.social_security + inc.rmd
                    + tax.taxable_withdrawal + tax.traditional_withdrawal
                    + tax.roth_withdrawal)
@@ -476,11 +527,18 @@ def project(inp: Inputs, plan: str) -> Projection:
                     + tax.penalty)
         taxable += max(0.0, cash_in - cash_out)
 
+        # In a short year, the Roth saving is what gets skipped first, so
+        # the shortfall left is unpaid spending, IRMAA, or subsidy.
+        skipped = min(roth_saving, tax.shortfall)
+        if skipped:
+            tax = replace(tax, shortfall=tax.shortfall - skipped)
+        kept = 1 - skipped / roth_saving if roth_saving else 0.0
+
         # Tax-deferred and Roth savings go to the owner's account.
         for pid, amount in tax_deferred_savings.items():
             traditional[pid] = traditional.get(pid, 0.0) + amount
         for pid, amount in roth_savings.items():
-            roth[pid] = roth.get(pid, 0.0) + amount
+            roth[pid] = roth.get(pid, 0.0) + amount * kept
 
         # Grow. Never let a balance go below zero.
         g = 1 + inp.real_growth
@@ -488,88 +546,107 @@ def project(inp: Inputs, plan: str) -> Projection:
         traditional = {k: max(0.0, v) * g for k, v in traditional.items()}
         roth = {k: max(0.0, v) * g for k, v in roth.items()}
 
-        irmaa, irmaa_crossed = _irmaa(inp, year, ages, filing, tax, rows)
-        aca_subsidy, aca_crossed = _aca(inp, year, living, ages, tax, death)
+        # The ACA flag marks the gap year where income first goes over the
+        # limit: the subsidy is 0 now and was not 0 in the last gap year.
+        aca_over = point is not None and point.subsidy == 0
+        aca_crossed = aca_over and last_gap_over is not True
+        if point is not None:
+            last_gap_over = aca_over
         flags = tuple(name for name, on in (
-            (FLAG_IRMAA, irmaa_crossed),
+            (FLAG_IRMAA, _irmaa_crossed(inp, year, ages, filing, tax, rows)),
             (FLAG_ACA, aca_crossed),
             (FLAG_MONEY, tax.shortfall > 0)) if on)
         rows.append(YearRow(
-            income=inc, tax=tax, irmaa=irmaa, aca_subsidy=aca_subsidy,
+            income=inc, tax=tax, irmaa=irmaa,
+            aca_subsidy=None if point is None else point.subsidy,
             taxable_end=taxable, traditional_end=dict(traditional),
             roth_end=dict(roth), flags=flags))
 
     return Projection(plan=plan, rows=tuple(rows), projected_tables=projected)
 
 
-def _irmaa(inp: Inputs, year: int, ages: dict[str, int], filing: str,
-           tax: YearTax, rows: list[YearRow]) -> tuple[float | None, bool]:
-    """This year's IRMAA and whether this year's MAGI crossed a tier.
+def _magi_and_filing(inp: Inputs, y: int, rows: list[YearRow],
+                     filing_now: str) -> tuple[float | None, str]:
+    """IRMAA MAGI and filing status for an earlier year `y`.
+
+    A year in the projection uses its row. A year before the first row
+    uses `prior_irmaa_magi` and the first row's filing status.
+    """
+    if y >= inp.as_of_year:
+        row = rows[y - inp.as_of_year]
+        return row.tax.irmaa_magi, row.income.filing
+    first_filing = rows[0].income.filing if rows else filing_now
+    return inp.prior_irmaa_magi.get(y), first_filing
+
+
+def _tiers_for(inp: Inputs, status: str) -> list:
+    """Joint tiers for "mfj", single tiers for "single" and "qss"."""
+    return inp.irmaa_joint if status == "mfj" else inp.irmaa_single
+
+
+def _irmaa_cost(inp: Inputs, year: int, ages: dict[str, int], filing: str,
+                rows: list[YearRow]) -> float | None:
+    """This year's IRMAA for the household.
 
     IRMAA is charged for each person aged 65 or older. It uses the MAGI from
-    two years before and the tiers for that year's filing status: joint
-    tiers for "mfj", single tiers for "single" and "qss". Before the first
-    row, MAGI comes from `prior_irmaa_magi` and the first row's filing status
-    is used. A missing MAGI or an empty tier list gives None: unknown, not
-    zero.
-
-    The tier flag is set when this year's MAGI is in a higher tier than last
-    year's, both read with this year's tiers, and this year's MAGI will set
-    IRMAA for someone, that is, someone alive now will be 65 or older two
-    years from now. A crossing that never sets anyone's IRMAA is not flagged.
+    two years before and the tiers for that year's filing status. A missing
+    MAGI or an empty tier list gives None: unknown, not zero. With nobody
+    aged 65 or older it is 0.
     """
-    def tiers_for(status: str) -> list:
-        return inp.irmaa_joint if status == "mfj" else inp.irmaa_single
-
-    def magi_and_filing(y: int) -> tuple[float | None, str]:
-        if y >= inp.as_of_year:
-            row = rows[y - inp.as_of_year] if y < year else None
-            if row is None:
-                return tax.irmaa_magi, filing
-            return row.tax.irmaa_magi, row.income.filing
-        first_filing = rows[0].income.filing if rows else filing
-        return inp.prior_irmaa_magi.get(y), first_filing
-
     seniors = sum(1 for a in ages.values() if a >= _hc.MEDICARE_AGE)
-    irmaa: float | None = 0.0
-    if seniors:
-        magi, status = magi_and_filing(year - _hc.IRMAA_LOOKBACK_YEARS)
-        tiers = tiers_for(status)
-        if magi is None or not tiers:
-            irmaa = None
-        else:
-            per_person = _hc.irmaa_position(magi, tiers).surcharge_monthly_per_person
-            irmaa = 12 * per_person * seniors
+    if not seniors:
+        return 0.0
+    magi, status = _magi_and_filing(
+        inp, year - _hc.IRMAA_LOOKBACK_YEARS, rows, filing)
+    tiers = _tiers_for(inp, status)
+    if magi is None or not tiers:
+        return None
+    per_person = _hc.irmaa_position(magi, tiers).surcharge_monthly_per_person
+    return 12 * per_person * seniors
 
-    crossed = False
-    tiers_now = tiers_for(filing)
+
+def _irmaa_crossed(inp: Inputs, year: int, ages: dict[str, int], filing: str,
+                   tax: YearTax, rows: list[YearRow]) -> bool:
+    """Whether this year's MAGI crossed into a higher IRMAA tier.
+
+    True when this year's MAGI is in a higher tier than last year's, both
+    read with this year's tiers, and this year's MAGI will set IRMAA for
+    someone, that is, someone alive now will be 65 or older two years from
+    now. A crossing that never sets anyone's IRMAA is not flagged.
+    """
+    tiers = _tiers_for(inp, filing)
     counts_later = any(a + _hc.IRMAA_LOOKBACK_YEARS >= _hc.MEDICARE_AGE
                        for a in ages.values())
-    last_magi, _ = magi_and_filing(year - 1)
-    if tiers_now and counts_later and last_magi is not None:
-        crossed = _tier(tax.irmaa_magi, tiers_now) > _tier(last_magi, tiers_now)
-    return irmaa, crossed
+    last_magi, _ = _magi_and_filing(inp, year - 1, rows, filing)
+    if not tiers or not counts_later or last_magi is None:
+        return False
+    return _tier(tax.irmaa_magi, tiers) > _tier(last_magi, tiers)
 
 
-def _aca(inp: Inputs, year: int, living: list[Person], ages: dict[str, int],
-         tax: YearTax, death: _Death | None) -> tuple[float | None, bool]:
-    """This year's ACA subsidy, and whether income is over the limit.
+def _gap_household_size(inp: Inputs, year: int, living: list[Person],
+                        ages: dict[str, int], death: _Death | None) -> int | None:
+    """Household size for the ACA in a gap year, or None if it is not one.
 
-    A gap year is a year when a living person is retired and under 65.
-    Outside gap years the subsidy is None. The household is one person
-    smaller after the death year. The limit flag is set in a gap year when
-    income is so high that the subsidy is zero.
-
-    In a gap year the subsidy can still be None: `subsidy_at` gives None
-    when income is under the poverty line (Medicaid or the coverage gap).
+    A gap year is a year when a living person is retired and under 65. The
+    household is one person smaller after the death year.
     """
     gap = any(p.retirement_age <= ages[p.id] < _hc.MEDICARE_AGE for p in living)
     if not gap:
-        return None, False
+        return None
     if inp.aca is None:
         raise ValueError(f"{year} is a gap year but there are no ACA inputs")
     size = inp.household_size
     if death is not None and year > death.year:
         size -= 1
-    point = _hc.subsidy_at(tax.aca_magi, size, inp.aca)
-    return point.subsidy, point.subsidy == 0
+    return size
+
+
+def _lost_subsidy(baseline: float | None, point: _hc.SubsidyPoint | None) -> float:
+    """Subsidy this plan loses against the `none` plan in a gap year.
+
+    A None subsidy (income under the poverty line) counts as 0 on both
+    sides. Medicaid is not modelled.
+    """
+    if point is None:
+        return 0.0
+    return max(0.0, (baseline or 0.0) - (point.subsidy or 0.0))

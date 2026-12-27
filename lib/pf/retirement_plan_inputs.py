@@ -365,6 +365,12 @@ def from_facts(data: dict) -> Inputs | list[str]:
         elif isinstance(fd, dict) and str(fd.get("member")) in member_ids \
                 and _int(fd.get("age")) is not None:
             first_death = (str(fd["member"]), _int(fd["age"]))
+            # A death year before the first year cannot be modelled.
+            fd_by = _int(members[member_ids.index(first_death[0])]
+                         .get("birth_year"))
+            if year is not None and fd_by is not None \
+                    and fd_by + first_death[1] < year:
+                need("retirement_tax_plan.first_death")
         else:
             need("retirement_tax_plan.first_death")
 

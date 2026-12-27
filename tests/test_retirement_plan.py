@@ -690,3 +690,95 @@ def test_projection_is_frozen_and_refuses_unknown_plan():
         proj.rows[0].irmaa = 1  # type: ignore[misc]
     with pytest.raises(ValueError):
         project(inp, "fill_10")
+
+
+# ── fix round 1: Roth savings in a short year, IRMAA and lost subsidy paid ──
+
+
+def short_saver(spending: float) -> I.Inputs:
+    # Aged 50, single, wages 30_000, Roth saving 10_000, taxable 5_000.
+    # Tax: 30_000 - 16_100 = 13_900 taxable; 1_240 + 12% of 1_500 = 1_420.
+    return household(person("p1", 1976, retire=65, wages=30_000),
+                     spending=spending, taxable=5_000, savings=10_000,
+                     split=(I.SavingsShare("p1", "roth", 1.0),))
+
+
+def test_roth_saving_is_skipped_first_in_a_short_year():
+    r = project(short_saver(60_000), "none").rows[0]
+    # Needed: 60_000 + 10_000 + 1_420 - 30_000 = 41_420. Taxable pays 5_000.
+    # The 10_000 Roth saving is skipped, so 26_420 of spending is unpaid.
+    assert r.tax.federal_tax == pytest.approx(1_420)
+    assert r.tax.shortfall == pytest.approx(26_420)
+    assert r.roth_end["p1"] == 0 and r.taxable_end == 0
+    assert "money_ran_out" in r.flags
+
+
+def test_roth_saving_is_cut_when_only_part_can_be_paid():
+    r = project(short_saver(30_000), "none").rows[0]
+    # Needed: 30_000 + 10_000 + 1_420 - 30_000 = 11_420. Taxable pays 5_000,
+    # so 6_420 of the Roth saving is skipped and spending is all paid.
+    assert r.tax.shortfall == 0
+    assert r.roth_end["p1"] == pytest.approx(3_580)
+    assert "money_ran_out" not in r.flags
+
+
+def test_known_irmaa_is_paid_from_balances():
+    # Aged 70, single, no income. 2024 MAGI was over the single tier, so
+    # 2026 IRMAA is 1_440. 2025 is not given, so 2027 IRMAA is unknown.
+    def run(tiers):
+        return project(household(person("p1", 1956), taxable=100_000,
+                                 growth=0.05, irmaa_single=tiers,
+                                 prior={2024: 150_000}), "none").rows
+    paid, unpriced = run(SINGLE_TIERS), run([])
+    assert paid[0].irmaa == pytest.approx(ONE_TIER_YEAR)
+    assert unpriced[0].irmaa is None
+    gap = unpriced[0].taxable_end - paid[0].taxable_end
+    assert gap == pytest.approx(ONE_TIER_YEAR * 1.05)
+    # Unknown IRMAA in 2027 is not paid: the gap only grows.
+    assert paid[1].irmaa is None
+    assert unpriced[1].taxable_end - paid[1].taxable_end == pytest.approx(gap * 1.05)
+
+
+def test_lost_subsidy_is_paid_in_gap_year():
+    inp = household(person("p1", 1964, retire=60, claim=62, ss=20_000),
+                    taxable=1_000_000, traditional={"p1": 1_000_000}, aca=ACA)
+    none = project(inp, "none").rows[0]
+    fill = project(inp, "fill_22").rows[0]
+    lost = none.aca_subsidy - fill.aca_subsidy
+    assert lost > 0
+    # Taxable money pays tax and, for fill_22, the lost subsidy.
+    # Social Security 20_000 comes in. Spending is zero.
+    def taxes(r):
+        return r.tax.federal_tax + r.tax.state_tax
+    assert none.taxable_end == pytest.approx(1_000_000 + 20_000 - taxes(none), abs=1)
+    assert fill.taxable_end == pytest.approx(
+        1_000_000 + 20_000 - taxes(fill) - lost, abs=1)
+
+
+def test_aca_flag_marks_only_the_crossing_year():
+    # Both aged 62 and retired. p2 claims 20_000 at 62; p1 claims 150_000
+    # at 63. 2026: ACA MAGI 20_000 (100% of the 20_000 line), subsidy
+    # 12_000 - 2% x 20_000 = 11_600. 2027 on: 8.5% of 170_000 is more
+    # than the 12_000 benchmark, so the subsidy is 0.
+    inp = household(person("p1", 1964, retire=60, claim=63, ss=150_000),
+                    person("p2", 1964, retire=60, claim=62, ss=20_000),
+                    aca=ACA)
+    rows = project(inp, "none").rows[:3]
+    assert rows[0].aca_subsidy == pytest.approx(11_600)
+    assert rows[1].aca_subsidy == 0 and rows[2].aca_subsidy == 0
+    assert ["aca_limit_crossed" in r.flags for r in rows] == [False, True, False]
+
+
+def test_aca_flag_in_first_gap_year_already_over_limit():
+    inp = household(person("p1", 1964, retire=60, claim=62, ss=20_000),
+                    taxable=1_000_000, traditional={"p1": 1_000_000}, aca=ACA)
+    rows = project(inp, "fill_24").rows[:3]
+    assert all(r.aca_subsidy == 0 for r in rows)
+    assert ["aca_limit_crossed" in r.flags for r in rows] == [True, False, False]
+
+
+def test_death_before_first_year_is_refused():
+    inp = household(person("p1", 1956), person("p2", 1956),
+                    first_death=("p1", 60))
+    with pytest.raises(ValueError):
+        project(inp, "none")
