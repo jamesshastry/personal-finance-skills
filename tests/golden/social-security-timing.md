@@ -40,7 +40,7 @@ Read from `social_security.retirement_monthly`, statement dated **<DATE>**. Thes
 
 - Whether benefits are payable abroad is not recorded. For a spouse with no record of their own this is the difference between some exposure and total exposure — worth an answer from SSA rather than an assumption.
 
-- Building the spouse's own record raises the household total only once their own benefit would exceed **half the worker's PIA** (about $1,600/mo on this statement). A late, short career averaged over 35 years rarely clears that bar — confirm against the spouse's own statement rather than assuming either way. Add `social_security.spouse_own_projected_monthly` to test it.
+- **Earning more credits will not raise household benefits.** The spouse's own projected benefit ($400/mo) stays below half of the worker's PIA of $3,200/mo, so the spousal top-up already covers it. Decide about further work on any basis other than this one.
 
 - Full retirement age **67**. Claiming at 62 costs roughly 30% permanently; waiting to 70 adds roughly 24%.
 

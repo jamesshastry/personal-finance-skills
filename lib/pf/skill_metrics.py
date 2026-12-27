@@ -8,6 +8,7 @@ registration here, not a second report or persistence system.
 
 from __future__ import annotations
 
+import datetime as dt
 from collections.abc import Callable
 
 from . import cash as C
@@ -19,6 +20,8 @@ from . import facts as F
 from . import housing_affordability as H
 from . import life as L
 from . import retirement as R
+from . import retirement_plan_compare as RPC
+from . import retirement_plan_inputs as RPI
 from . import survivor as S
 from . import tax_planning as TP
 from . import timeseries as T
@@ -362,6 +365,102 @@ def continuity(data: dict) -> list[T.MetricObservation]:
     ]
 
 
+#: The yearly columns saved for each plan. The printed report shows only the
+#: key years; these hold every year.
+RETIREMENT_PLAN_COLUMNS = ("income", "rmd", "conversion", "federal_tax",
+                           "state_tax", "penalty", "irmaa", "aca_lost",
+                           "shortfall", "traditional_end", "roth_end",
+                           "taxable_end")
+_SOURCE_RTP = "retirement-tax-plan"
+
+
+def _plan_row_values(row, lost, medicaid: bool = False
+                     ) -> dict[str, tuple[float | None, str | None]]:
+    """Each column's value, or None with the reason it is not known.
+
+    `income` is the figure the report's key-years table prints: wages after
+    pre-tax savings, plus Social Security, plus RMDs. `shortfall` is the
+    spending, IRMAA, or lost subsidy no account could pay that year.
+    `medicaid` is True in a gap year where the lost subsidy is not counted,
+    because the no-conversion plan would be on Medicaid.
+    """
+    irmaa_reason = ("IRMAA is not known: the income from two years before, or "
+                    "the tier list it needs, is missing")
+    aca_reason = ("no ACA subsidy figure this year: nobody is in a gap year, "
+                  "or income is under the poverty line")
+    medicaid_reason = ("not counted: the state expanded Medicaid and the "
+                       "no-conversion plan is under the poverty line, so it "
+                       "would be on Medicaid")
+    if medicaid:
+        aca = (None, medicaid_reason)
+    else:
+        aca = (lost, aca_reason if lost is None else None)
+    inc = row.income
+    return {
+        "income": (inc.wages + inc.social_security + inc.rmd, None),
+        "rmd": (inc.rmd, None),
+        "penalty": (row.tax.penalty, None),
+        "shortfall": (row.tax.shortfall, None),
+        "conversion": (row.tax.conversion, None),
+        "federal_tax": (row.tax.federal_tax, None),
+        "state_tax": (row.tax.state_tax, None),
+        "irmaa": (row.irmaa, irmaa_reason if row.irmaa is None else None),
+        "aca_lost": aca,
+        "traditional_end": (sum(row.traditional_end.values()), None),
+        "roth_end": (sum(row.roth_end.values()), None),
+        "taxable_end": (row.taxable_end, None),
+    }
+
+
+def retirement_tax_plan(data: dict) -> list[T.MetricObservation]:
+    """Every year of every plan, on the projection clock, in today's dollars.
+
+    Built directly rather than through `_metric`, because `_metric` uses the
+    analysis clock and fingerprints the facts once per value; this saves
+    about two thousand values.
+    """
+    inp = RPI.from_facts(data)
+    if isinstance(inp, list):
+        return [_metric(
+            data, "retirement_tax_plan.after_tax_to_heirs", None,
+            unit="currency", basis=T.BASIS_REAL, source=_SOURCE_RTP,
+            unknown_reason="needed facts are missing: " + ", ".join(inp))]
+    comp = RPC.compare(inp)
+    calculated = (F._as_date(F._dig(data, "meta.analysis_at"))
+                  or F.as_of(data))
+    fingerprint = T.analysis_input_fingerprint(data)
+    currency = _currency(data)
+    out: list[T.MetricObservation] = []
+
+    def add(metric: str, plan: str, year: int, value: float | None,
+            reason: str | None) -> None:
+        out.append(T.MetricObservation(
+            metric_id=f"retirement_tax_plan.{metric}",
+            effective_date=dt.date(year, 12, 31),
+            value=value, unit="currency", basis=T.BASIS_REAL,
+            scenario=plan, source=_SOURCE_RTP, clock=T.CLOCK_PROJECTION,
+            status="unknown" if value is None else "projected",
+            currency=currency, calculated_at=calculated,
+            model_version=T.ANALYSIS_MODEL_VERSION,
+            data_quality=(T.QUALITY_UNKNOWN if value is None
+                          else T.QUALITY_COMPLETE),
+            unknown_reason=reason, inputs_fingerprint=fingerprint))
+
+    for result in comp.results:
+        plan = result.projection.plan
+        rows = result.projection.rows
+        medicaid = set(result.medicaid_years)
+        for row, lost in zip(rows, result.aca_lost):
+            values = _plan_row_values(row, lost,
+                                      row.income.year in medicaid)
+            for column in RETIREMENT_PLAN_COLUMNS:
+                value, reason = values[column]
+                add(column, plan, row.income.year, value, reason)
+        add("after_tax_to_heirs", plan, rows[-1].income.year,
+            result.after_tax_to_heirs, None)
+    return out
+
+
 ADAPTERS: dict[str, Callable[[dict], list[T.MetricObservation]]] = {
     "continuity-plan": continuity,
     "disability-insurance-review": disability_insurance,
@@ -371,6 +470,7 @@ ADAPTERS: dict[str, Callable[[dict], list[T.MetricObservation]]] = {
     "housing-affordability": housing_affordability,
     "life-insurance-review": life_insurance,
     "retirement-readiness": retirement,
+    "retirement-tax-plan": retirement_tax_plan,
     "survivor-needs": survivor_needs,
     "tax-planning": tax_planning,
 }

@@ -324,6 +324,9 @@ def test_a_verdict_of_futile_says_so_plainly():
     notes = S.credit_building_notes(own_projected_monthly=800,
                                     worker_pia_monthly=3200)
     assert any("will not raise household benefits" in n for n in notes)
+    # $3,200 is the whole PIA, not the half.
+    assert any("below half of the worker's PIA of $3,200/mo" in n
+               for n in notes)
 
 
 def test_clearing_the_bar_says_so():
@@ -408,3 +411,19 @@ def test_netting_covers_the_same_periods_as_the_need():
     assert len(out.years) == 51
     assert out.years[-1].survivor_age == 39 + 50
     assert SV.LIFE_EXPECTANCY_AGE == 90
+
+
+# ── spousal reduction (20 CFR 404.410) ───────────────────────────────────
+
+
+def test_spousal_factor_is_one_at_or_after_full_retirement_age():
+    assert S.spousal_factor(67, 67) == 1.0
+    assert S.spousal_factor(70, 67) == 1.0   # no delayed credits
+
+
+def test_spousal_factor_at_36_months_early():
+    assert S.spousal_factor(64, 67) == pytest.approx(0.75)
+
+
+def test_spousal_factor_at_48_months_early():
+    assert S.spousal_factor(63, 67) == pytest.approx(0.70)

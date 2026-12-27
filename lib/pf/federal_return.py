@@ -1317,11 +1317,15 @@ def _ctc_reduction(magi: float, status: str) -> float:
 
 def taxable_social_security(benefits: float, other_income: float,
                             tax_exempt_interest: float, adjustments: float,
-                            group: str) -> float:
+                            group: str, *, base_scale: float = 1.0) -> float:
     """Form 1040 Social Security Benefits Worksheet, lines 1-18.
 
     ``group`` is ``mfj``, ``mfs_together`` or anything else (single, head of
-    household, qualifying surviving spouse, MFS lived apart all year)."""
+    household, qualifying surviving spouse, MFS lived apart all year).
+
+    ``base_scale`` multiplies the base amount and the adjusted-base extra.
+    These are fixed in law and not indexed, so a plan in today's dollars
+    shrinks them each year. The default, 1.0, is the law as written."""
     if benefits <= 0:
         return 0.0
     half = SS_TIER1_RATE * benefits                                   # line 2
@@ -1329,11 +1333,11 @@ def taxable_social_security(benefits: float, other_income: float,
     if adjustments >= provisional:                                    # line 7
         return 0.0
     line7 = provisional - adjustments
-    base = SS_BASE_AMOUNT.get(group, SS_BASE_AMOUNT_DEFAULT)
+    base = base_scale * SS_BASE_AMOUNT.get(group, SS_BASE_AMOUNT_DEFAULT)
     if base >= line7 and group != "mfs_together":                     # line 9
         return 0.0
     line9 = max(0.0, line7 - base)
-    extra = SS_ADJUSTED_BASE_EXTRA.get(group, SS_ADJUSTED_BASE_EXTRA_DEFAULT)
+    extra = base_scale * SS_ADJUSTED_BASE_EXTRA.get(group, SS_ADJUSTED_BASE_EXTRA_DEFAULT)
     line11 = max(0.0, line9 - extra)
     line14 = min(half, SS_TIER1_RATE * min(line9, extra))
     return min(line14 + SS_TIER2_RATE * line11, SS_TIER2_RATE * benefits)
@@ -1451,6 +1455,20 @@ def compute(tr: dict) -> FederalReturn:
         raise
     except (TypeError, ValueError, AttributeError, KeyError) as e:
         raise FederalReturnError(f"malformed tax_return input: {e}") from e
+
+
+def senior_deduction(*, year: int, status: str, magi: float, seniors: int) -> float:
+    """Senior deduction in dollars for the whole return (2025-2028).
+
+    Zero for married filing separately and for years outside the law's range.
+    `seniors` is how many taxpayers on the return are 65 or older.
+    """
+    if status == "mfs" or year not in SENIOR_DEDUCTION_YEARS:
+        return 0.0
+    thr = SENIOR_DEDUCTION_THRESHOLD.get(status, SENIOR_DEDUCTION_THRESHOLD_DEFAULT)
+    per = max(0.0, SENIOR_DEDUCTION_AMOUNT
+              - SENIOR_DEDUCTION_PHASEOUT_RATE * max(0.0, magi - thr))
+    return per * seniors
 
 
 def _compute(tr: dict) -> FederalReturn:
@@ -1788,10 +1806,8 @@ def _compute(tr: dict) -> FederalReturn:
             ctx.findings.append("The 65+ senior deduction is not available on a "
                                 "married-filing-separately return.")
         else:
-            thr = SENIOR_DEDUCTION_THRESHOLD.get(status, SENIOR_DEDUCTION_THRESHOLD_DEFAULT)
-            per = max(0.0, SENIOR_DEDUCTION_AMOUNT
-                      - SENIOR_DEDUCTION_PHASEOUT_RATE * max(0.0, magi - thr))
-            senior = per * seniors
+            senior = senior_deduction(year=year, status=status, magi=magi,
+                                      seniors=seniors)
             if senior:
                 ctx.forms.add("Schedule 1-A")
 

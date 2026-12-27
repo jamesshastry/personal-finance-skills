@@ -1,0 +1,72 @@
+# Made-up older couple for the retirement-tax-plan tests. Every number is
+# invented and round. It is not a real household.
+# p1 is born 1958 and p2 is born 1962. Both are retired. p2 is under 65,
+# so the ACA fields are needed.
+
+meta:
+  schema_version: 1
+  as_of: 2026-12-31
+  currency: USD
+  jurisdiction:
+    country: US
+    state: TX
+
+household:
+  annual_spending: 80000
+  members:
+    - { id: p1, role: primary, birth_year: 1958 }
+    - { id: p2, role: spouse, birth_year: 1962 }
+  balance_sheet:
+    - { id: trad-p1, name: p1 traditional IRA, value: 600000, account_type: tax_deferred, owner: p1 }
+    - { id: trad-p2, name: p2 traditional IRA, value: 400000, account_type: tax_deferred, owner: p2 }
+    - { id: roth-p1, name: p1 Roth IRA, value: 100000, account_type: roth, owner: p1 }
+    - { id: roth-p2, name: p2 Roth IRA, value: 50000, account_type: roth, owner: p2 }
+    - { id: brokerage, name: brokerage, value: 200000, account_type: taxable }
+    - { id: savings, name: savings, value: 50000, account_type: taxable, asset_class: cash }
+    - { id: hsa, name: HSA, value: 20000, account_type: hsa }
+
+assumptions:
+  state_tax_rate: 0.05
+  irmaa_tiers:
+    - { magi_threshold: 200000, part_b_monthly: 70.00, part_d_monthly: 10.00 }
+    - { magi_threshold: 250000, part_b_monthly: 180.00, part_d_monthly: 30.00 }
+    - { magi_threshold: 300000, part_b_monthly: 290.00, part_d_monthly: 50.00 }
+  irmaa_tiers_single:
+    - { magi_threshold: 100000, part_b_monthly: 70.00, part_d_monthly: 10.00 }
+    - { magi_threshold: 125000, part_b_monthly: 180.00, part_d_monthly: 30.00 }
+    - { magi_threshold: 150000, part_b_monthly: 290.00, part_d_monthly: 50.00 }
+  fpl_base: 15000
+  fpl_per_additional_person: 5000
+  fpl_as_of: 2026-01-15
+  aca_benchmark_premium_annual: 20000
+  aca_cliff_applies: true
+  aca_applicable_pct_schedule:
+    - [1.50, 0.000]
+    - [2.00, 0.020]
+    - [3.00, 0.060]
+    - [4.00, 0.085]
+  medicaid_expansion_state: false
+
+retirement:
+  planned_retirement_age: 65
+  ss_claim_age: 70
+  annual_savings: 0
+
+social_security:
+  full_retirement_age: 67
+  retirement_monthly: { 62: 2000, 67: 3000, 70: 3700 }
+  spouse_own_projected_monthly: 1500
+
+retirement_tax_plan:
+  spouse_retirement_age: 60
+  spouse_claim_age: 67
+  wages_by_member: { p1: 100000, p2: 50000 }
+  savings_split:
+    - { owner: p1, account_type: tax_deferred, share: 0.5 }
+    - { owner: p2, account_type: roth, share: 0.2 }
+    - { owner: p1, account_type: taxable, share: 0.3 }
+  real_growth_rate: 0.04
+  inflation_rate: 0.025
+  heirs_tax_rate: 0.24
+  first_death: { member: p1, age: 82 }
+  prior_irmaa_magi: { 2024: 60000, 2025: 70000 }

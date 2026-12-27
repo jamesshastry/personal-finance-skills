@@ -13,13 +13,6 @@ from pf import cli, facts as F, healthcare as H, limits as L, retirement as R  #
 REQUIRED = ["household.members"]
 
 
-def _tiers(raw) -> list[H.IrmaaTier]:
-    return [H.IrmaaTier(float(t["magi_threshold"]),
-                        float(t.get("part_b_monthly", 0) or 0),
-                        float(t.get("part_d_monthly", 0) or 0))
-            for t in (raw or [])]
-
-
 def build(data: dict, w: cli.Writer) -> None:
     members = F._dig(data, "household.members") or []
     primary = next((x for x in members if x.get("role") == "primary"), {})
@@ -35,7 +28,7 @@ def build(data: dict, w: cli.Writer) -> None:
             data, "healthcare.coverage_is_current_employment"),
         part_a_quarters=F._dig(data, "healthcare.part_a_quarters"),
         magi=magi,
-        irmaa_tiers=_tiers(F._dig(data, "assumptions.irmaa_tiers")),
+        irmaa_tiers=H.irmaa_tiers_from(F._dig(data, "assumptions.irmaa_tiers")),
         contributing_to_hsa=bool(F._dig(data, "contributions.hsa.eligible")),
     )
 

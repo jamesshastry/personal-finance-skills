@@ -309,6 +309,9 @@ from . import property as _property  # noqa: E402
 from . import realestate as _re  # noqa: E402
 from . import reporting as _reporting  # noqa: E402
 from . import retirement as _retire  # noqa: E402
+from . import retirement_plan as _rtp_plan  # noqa: E402
+from . import retirement_plan_compare as _rtp  # noqa: E402
+from . import retirement_plan_inputs as _rtp_inputs  # noqa: E402
 from . import ssa as _ssa  # noqa: E402
 from . import status as _status  # noqa: E402
 from . import survivor as _survivor  # noqa: E402
@@ -1208,6 +1211,39 @@ def _roth_conversion_window(data: dict) -> "Outcome":
     return ok(skill, "No conversion window at these ages")
 
 
+# retirement-tax-plan: mirrors run.py build() calling _rtp_inputs.from_facts and _rtp.compare; optimise when a conversion plan wins, because the gain is a lifetime figure left to heirs, not dollars per year, and nothing expires; optimise when money runs out even in the best plan, because unpaid spending is a lifetime total, not a yearly price, and no deadline applies; optimise also when from_facts names missing conditional fields, the same stop the runner makes; ok when no conversion plan beats doing nothing or all four plans are the same.
+def _retirement_tax_plan(data: dict) -> "Outcome":
+    skill = "retirement-tax-plan"
+    inp = _rtp_inputs.from_facts(data)
+    if isinstance(inp, list):
+        return act(skill,
+                   "Retirement tax plan cannot run yet: needed facts are missing",
+                   TIER_OPTIMISE, detail="Add: " + ", ".join(inp) + ".")
+    comp = _rtp.compare(inp)
+    by_plan = {r.projection.plan: r for r in comp.results}
+    best = by_plan[comp.ranked[0]]
+    if best.unpaid_spending > 0:
+        out = act(skill,
+                  f"Money runs out in every retirement tax plan: even the best leaves {_money(best.unpaid_spending)} of spending unpaid, from {best.first_shortfall_year}",
+                  TIER_OPTIMISE,
+                  detail="Plans are ranked by spending left unpaid first, then by money left to heirs after tax.")
+    elif comp.identical:
+        out = ok(skill, "All four conversion plans are the same: there is no traditional money to convert")
+    elif comp.ranked[0] == _rtp.BASE_PLAN:
+        out = ok(skill, "No conversion plan leaves more to heirs after tax than doing nothing")
+    else:
+        winner = comp.ranked[0]
+        more = (by_plan[winner].after_tax_to_heirs
+                - by_plan[_rtp.BASE_PLAN].after_tax_to_heirs)
+        rate = _rtp_plan.TARGET_RATE[winner]
+        out = act(skill,
+                  f"Converting up to the top of the {rate:.0%} bracket each year leaves {_money(more)} more to heirs after tax than no conversions",
+                  TIER_OPTIMISE,
+                  detail="Ranked by money left to heirs after tax, with the same spending in every plan.")
+    out.findings.extend(comp.findings[1:])
+    return out
+
+
 # withdrawal-sequencing: mirrors run.py lines 17-28 calling _lim.retirement_ages/_retire.drawdown_guidance with the same balance-sheet name scan and tier-total guards; tier because missing-balance findings are structural gaps with no priced annual figure and no deadline objects, so optimise.
 def _withdrawal_sequencing(data: dict) -> "Outcome":
     skill = "withdrawal-sequencing"
@@ -1313,7 +1349,7 @@ def _social_security_timing(data: dict) -> "Outcome":
     return out
 
 
-# medicare-enrollment-timing: mirrors run.py lines 16-40 (the _tiers helper and _health.assess_medicare with the same optional-field guards) and lines 96-109 (_retire.conversion_window, _health.params_from_assumptions, _health.taper_at/subsidy_at, _health.magi_conflicts); uncovered for the sub-20-employee primary-payer gap and the COBRA-as-bridge error because both leave uninsured exposure that cannot be bought back after the fact, optimise for the rest; no closing because the runner carries no Deadline objects and years_away is whole years, so no days_to_expiry is passed.
+# medicare-enrollment-timing: mirrors run.py lines 23-33 (_health.assess_medicare, with _health.irmaa_tiers_from for the tiers, and the same optional-field guards) and lines 89-102 (_retire.conversion_window, _health.params_from_assumptions, _health.taper_at/subsidy_at, _health.magi_conflicts); uncovered for the sub-20-employee primary-payer gap and the COBRA-as-bridge error because both leave uninsured exposure that cannot be bought back after the fact, optimise for the rest; no closing because the runner carries no Deadline objects and years_away is whole years, so no days_to_expiry is passed.
 def _medicare_enrollment_timing(data: dict) -> "Outcome":
     skill = "medicare-enrollment-timing"
     members = F._dig(data, "household.members") or []
@@ -1324,10 +1360,7 @@ def _medicare_enrollment_timing(data: dict) -> "Outcome":
     working_past_65 = F._dig(data, "healthcare.working_past_65")
     employer_employees = F._dig(data, "healthcare.employer_employees")
     coverage_is_current = F._dig(data, "healthcare.coverage_is_current_employment")
-    tiers = [_health.IrmaaTier(float(t["magi_threshold"]),
-                         float(t.get("part_b_monthly", 0) or 0),
-                         float(t.get("part_d_monthly", 0) or 0))
-             for t in (F._dig(data, "assumptions.irmaa_tiers") or [])]
+    tiers = _health.irmaa_tiers_from(F._dig(data, "assumptions.irmaa_tiers"))
     a = _health.assess_medicare(
         current_age=primary.get("age"),
         working_past_65=working_past_65,
@@ -3106,6 +3139,7 @@ ADAPTERS: dict[str, Callable[[dict], Outcome]] = {
     "rental-deal-underwriting": _rental_deal_underwriting,
     "renters-homeowners-review": _renters_homeowners_review,
     "retirement-readiness": _retirement_readiness,
+    "retirement-tax-plan": _retirement_tax_plan,
     "roth-conversion-window": _roth_conversion_window,
     "roth-portability-check": _roth_portability_check,
     "social-security-timing": _social_security_timing,

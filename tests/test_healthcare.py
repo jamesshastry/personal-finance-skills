@@ -664,3 +664,10 @@ def test_a_tail_inside_the_portfolio_is_not_flagged_exhausted():
                      survivor_annual_spending=80_000,
                      has_policy=False, policy_type=None)
     assert a.exhausted is False
+
+
+def test_irmaa_tiers_from_parses_example_rows():
+    tiers = H.irmaa_tiers_from(
+        [{"magi_threshold": 218000, "part_b_monthly": 74.0, "part_d_monthly": 13.7}])
+    assert tiers == [H.IrmaaTier(218000, 74.0, 13.7)]
+    assert H.irmaa_tiers_from(None) == []

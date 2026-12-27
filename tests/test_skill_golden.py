@@ -28,6 +28,13 @@ from skill_harness import GOLDEN_DIR, discover, normalise, run_skill
 
 UPDATE = os.environ.get("PF_UPDATE_GOLDEN") == "1"
 
+# Extra pinned reports that are not the example household's. Each one has its
+# own test that writes and checks it.
+EXTRA_FIXTURES = {
+    # tests/test_retirement_plan_report.py: the older couple (REQ-001).
+    "retirement-tax-plan-older-couple",
+}
+
 # Repo-scoped skills report on today's state; pinning them would pin the date.
 SKILLS = [s for s in discover() if not s.facts_free]
 IDS = [s.name for s in SKILLS]
@@ -73,7 +80,7 @@ def test_no_orphan_golden_fixtures():
         pytest.skip("no fixtures yet")
     known = {s.name for s in SKILLS}
     orphans = [p.name for p in GOLDEN_DIR.glob("*.md")
-               if p.stem not in known]
+               if p.stem not in known and p.stem not in EXTRA_FIXTURES]
     assert not orphans, f"golden fixtures with no skill: {orphans}"
 
 

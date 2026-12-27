@@ -715,6 +715,23 @@ def test_social_security_worksheet_function_adjustments_wipe_out_provisional():
     assert R.taxable_social_security(10_000, 1_000, 0, 7_000, "other") == 0
 
 
+def test_social_security_base_scale_shrinks_both_base_amounts():
+    # Provisional income 15_000 + 20_000 = 35_000 on a joint return.
+    # Default: over the 32_000 base by 3_000, so half of that is taxable.
+    assert R.taxable_social_security(30_000, 20_000, 0, 0, "mfj") == pytest.approx(1_500)
+    assert R.taxable_social_security(30_000, 20_000, 0, 0, "mfj",
+                                     base_scale=1.0) == pytest.approx(1_500)
+    # Half-size amounts: base 16_000 and extra 6_000. Over by 19_000;
+    # 6_000 at 50% and 13_000 at 85%.
+    assert R.taxable_social_security(30_000, 20_000, 0, 0, "mfj",
+                                     base_scale=0.5) == pytest.approx(
+        0.5 * 6_000 + 0.85 * 13_000)
+    # Single amounts scale the same way: base 12_500 and extra 4_500.
+    assert R.taxable_social_security(30_000, 20_000, 0, 0, "single",
+                                     base_scale=0.5) == pytest.approx(
+        min(0.5 * 4_500 + 0.85 * (35_000 - 12_500 - 4_500), 0.85 * 30_000))
+
+
 # ── state/local refund (tax-benefit rule) ────────────────────────────────
 
 
@@ -1101,3 +1118,16 @@ def test_unknown_foreign_qualified_dividends_is_a_bound():
     assert r.ordinary_dividends == 1_000 and r.qualified_dividends == 0
     assert "foreign.qualified_dividends" in r.missing
     assert any("upper bound" in b for b in r.bounds)
+
+
+def test_senior_deduction_outside_years_is_zero():
+    assert R.senior_deduction(year=2029, status="mfj", magi=50_000, seniors=2) == 0
+
+
+def test_senior_deduction_mfs_is_zero():
+    assert R.senior_deduction(year=2026, status="mfs", magi=50_000, seniors=1) == 0
+
+
+def test_senior_deduction_two_seniors_below_threshold():
+    assert R.senior_deduction(year=2026, status="mfj", magi=50_000, seniors=2) \
+        == 2 * R.SENIOR_DEDUCTION_AMOUNT

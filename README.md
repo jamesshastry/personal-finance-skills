@@ -37,6 +37,7 @@ the home-offer research workflow can query public property sources when invoked.
 | `retirement-readiness` | When retirement is affordable, as a range across assumptions |
 | `withdrawal-sequencing` | Which account to spend first, and why not strictly |
 | `roth-conversion-window` | The low-tax years between work and RMDs |
+| `retirement-tax-plan` | Four Roth conversion plans year by year, with IRMAA, ACA, RMDs, and the first death, ranked by money left to heirs after tax |
 | `social-security-timing` | Claiming age as longevity insurance, and the survivor decision |
 | `ca-sfh-disclosure-review` | California detached home: which disclosures apply, what the package is missing, what to read the TDS and SPQ for |
 | `ca-condo-hoa-disclosure-review` | California condo: the §4525 packet, reserves and delinquency against thresholds, SB 326, warrantability |
@@ -187,7 +188,7 @@ cannot drift independently from this documentation.
 | Property and casualty | `auto-insurance-review` + `renters-homeowners-review` → `umbrella-liability` |
 | Income protection | `emergency-fund-sizing` → (`survivor-needs` → `life-insurance-review`) + `disability-insurance-review` → `beneficiary-audit` → `continuity-plan` |
 | Estate continuity | `beneficiary-audit` + `estate-document-review` + `probate-exposure` + `digital-estate` → `continuity-plan` |
-| Retirement transition | `retirement-readiness` → `social-security-timing` + `withdrawal-sequencing` + `roth-conversion-window` → applicable ACA, Medicare, tax, and cross-border reviews → `conflict-check` → scenario |
+| Retirement transition | `retirement-readiness` → `social-security-timing` + `withdrawal-sequencing` + `roth-conversion-window` → `retirement-tax-plan` → applicable ACA, Medicare, tax, and cross-border reviews → `conflict-check` → scenario |
 | Portfolio changes | `asset-allocation-review` → `rebalancing-rules` → `wash-sale-policy` → `tax-planning` → `conflict-check` |
 | Home purchase | `housing-affordability` + `rent-vs-buy` → applicable disclosure review → `home-offer-strategy` → `conflict-check` → scenario |
 | Owner-operated business | `entity-structure-comparison` → `solo-retirement-plan-choice` + `depreciation-election` → `tax-planning` → `conflict-check` |
