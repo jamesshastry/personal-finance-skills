@@ -4,9 +4,9 @@
 
 **Spec ID:** personal-finance-skills-retirement-tax-plan
 
-Status: revised after design review 2 (2026-12-26). Waiting on the household for four
-questions (see Open questions). The household approved the approach and added the first-death
-input.
+Status: all open questions answered by the household (2026-12-26). Waiting for final approval
+of this document. The household approved the approach, added the first-death input, and said yes
+to the four review proposals.
 
 ## Why
 
@@ -26,12 +26,13 @@ does year by year and over a lifetime, with the side effects counted.
 
 - Compare four plans side by side: no conversions, and fill to the top of the 12%, 22%, and 24%
   federal brackets.
-- Show one row per year from the `meta.as_of` year to the year the older member turns 95 (see
-  Open questions for a proposed change).
+- Work out every year from the `meta.as_of` year to the year the younger member turns 95.
+- Print a summary and the key years. Save the full yearly table as structured output on request.
 - Count federal tax, a flat state tax, IRMAA, lost ACA subsidy, and the tax on RMDs in each year.
 - Total each plan over a lifetime, including the tax heirs would pay on what is left.
 - Flag the years a plan crosses an IRMAA tier or the ACA subsidy limit.
-- Say which plan is best, and by how much.
+- Rank the plans by money left to heirs after tax, with spending the same in every plan.
+- Check whether the winner changes at other growth rates and heirs' tax rates.
 - For a married couple, model the first death and the survivor's single filing.
 
 ## Non-goals
@@ -205,13 +206,26 @@ assumes both live to the end.
 
 ### The report
 
-For each plan: a year table with age, income, conversion, federal tax, state tax, IRMAA, ACA
-subsidy lost, RMD, and traditional, Roth, and taxable balances at year end. Then totals: lifetime
-tax, lifetime IRMAA, lifetime subsidy lost, and heirs' tax. Then the years a plan crosses an
-IRMAA tier or the ACA limit.
+1. **Summary.** One table ranks the four plans by money left to heirs after tax: taxable + Roth
+   + traditional × (1 − `heirs_tax_rate`), at the end of the last year. Spending is the same in
+   every plan. Columns for lifetime tax, IRMAA, lost subsidy, and heirs' tax explain the result.
+   The report says which plan leaves the most, and by how much more than the no-conversion plan.
+2. **Does the winner hold?** The four plans are rerun at each growth rate in
+   `retirement.REAL_RETURN_SCENARIOS` and at two heirs' tax rates: the given rate and a second
+   one the builder picks and states (for example 10 points lower). A small table shows the
+   winner in each case and says plainly whether it changes. Growth stays fixed in each run; this
+   is not Monte Carlo.
+3. **Key years.** For each plan, one row for each key year: the first year, each member's
+   retirement, each member's 63rd and 65th years, each owner's first RMD year, the first death,
+   the first single-filing year, and the last year. Columns: age, income, conversion, federal
+   tax, state tax, IRMAA, ACA subsidy lost, RMD, and traditional, Roth, and taxable balances at
+   year end. A year that is key for more than one reason appears once.
+4. **Flagged years.** The years a plan crosses an IRMAA tier or the ACA limit.
+5. **Basis and limits.** The weakest inputs (the heirs' tax rate and the growth rate), the
+   basis statements in REQ-009, and what the skill leaves out.
 
-A summary table ranks the plans (see Open questions). The report names its weakest input: the
-heirs' tax rate and the growth rate. It also lists what it leaves out.
+With `--structured-output`, every year of every plan is saved as structured metrics, so the full
+table is available without printing it.
 
 ### Left out, and said in the report
 
@@ -253,17 +267,19 @@ exactly these four plans.
 **Verification needs:** A golden report test on the example household, and one on the older
 couple fixture.
 
-### REQ-002: One row per year to the older member's 95th year
+### REQ-002: Every year to the younger member's 95th year is worked out
 
 **Applies when:** The skill runs with all required fields present.
 
-**Obligation:** Each plan's table MUST have one row per year, from the `meta.as_of` year to the
-year the older member turns 95.
+**Obligation:** The engine MUST work out one row per year for each plan, from the `meta.as_of`
+year to the year the younger member turns 95.
 
 **Acceptance criteria:** The first row is the `meta.as_of` year. The last row is the year the
-older member turns 95. No year is skipped. (Open question 4 proposes the younger member.)
+younger member turns 95, even when that member is the survivor after the first death. No year is
+skipped. With `--structured-output`, every row of every plan is saved.
 
-**Verification needs:** A unit test on row count and first and last years.
+**Verification needs:** A unit test on row count and first and last years, including a couple
+far apart in age; a test that the structured output holds every row.
 
 ### REQ-003: Conversions fill to the bracket top and no further
 
@@ -437,9 +453,46 @@ penalty from the conversion. A test where spending forces an early withdrawal sh
 
 **Verification needs:** Unit tests.
 
+### REQ-016: Plans are ranked by money left to heirs after tax
+
+**Applies when:** The four plans differ (a traditional balance or tax-deferred savings exist).
+
+**Obligation:** The summary MUST rank the plans by taxable + Roth + traditional × (1 −
+`heirs_tax_rate`) at the end of the last year, with the same spending in every plan.
+
+**Acceptance criteria:** A unit test where the plan with the larger summed tax still leaves more
+after tax ranks that plan first. Spending is the same in every plan's every year.
+
+**Verification needs:** Unit tests in `tests/test_retirement_plan.py`.
+
+### REQ-017: The printed report shows key years, not every year
+
+**Applies when:** The report is printed.
+
+**Obligation:** Each plan's printed table MUST show only the key years listed in the report
+design, each once.
+
+**Acceptance criteria:** On the older couple fixture, the printed rows are exactly the key years,
+in order, with no repeats. The full rows appear only in the structured output.
+
+**Verification needs:** A unit test on the key-year list, and the golden report.
+
+### REQ-018: The report says whether the winner holds
+
+**Applies when:** The four plans differ.
+
+**Obligation:** The skill MUST rerun the plans at each growth rate in
+`retirement.REAL_RETURN_SCENARIOS` and at two heirs' tax rates, and state whether the winning
+plan changes.
+
+**Acceptance criteria:** The report shows the winner for each of the six cases. A test fixture
+where the winner changes says so in words; one where it does not says that too.
+
+**Verification needs:** Unit tests, and the golden report.
+
 ## Open questions
 
-These change what the household agreed, so they are the household's to decide:
+None. The household answered all four on 2026-12-26, each with yes:
 
 1. **How to rank the plans.** The approved design ranks by lifetime cost: tax, IRMAA, lost
    subsidy, and heirs' tax added up. The reviewer showed this can pick the wrong plan. It adds
@@ -457,8 +510,8 @@ These change what the household agreed, so they are the household's to decide:
    older member dies first and the spouse is much younger, the table stops while the survivor is
    still alive. The proposed fix: end at the younger member's 95th year.
 
-Once question 1 is answered, a requirement for the summary ranking is added. If question 2 is
-answered yes, the key years also include the first single-filing year.
+These became REQ-016 (ranking), REQ-017 (key years, including the first single-filing year),
+REQ-018 (does the winner hold), and a revised REQ-002 (horizon and structured output).
 
 ## Changes from design review
 
