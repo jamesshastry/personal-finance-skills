@@ -715,6 +715,23 @@ def test_social_security_worksheet_function_adjustments_wipe_out_provisional():
     assert R.taxable_social_security(10_000, 1_000, 0, 7_000, "other") == 0
 
 
+def test_social_security_base_scale_shrinks_both_base_amounts():
+    # Provisional income 15_000 + 20_000 = 35_000 on a joint return.
+    # Default: over the 32_000 base by 3_000, so half of that is taxable.
+    assert R.taxable_social_security(30_000, 20_000, 0, 0, "mfj") == pytest.approx(1_500)
+    assert R.taxable_social_security(30_000, 20_000, 0, 0, "mfj",
+                                     base_scale=1.0) == pytest.approx(1_500)
+    # Half-size amounts: base 16_000 and extra 6_000. Over by 19_000;
+    # 6_000 at 50% and 13_000 at 85%.
+    assert R.taxable_social_security(30_000, 20_000, 0, 0, "mfj",
+                                     base_scale=0.5) == pytest.approx(
+        0.5 * 6_000 + 0.85 * 13_000)
+    # Single amounts scale the same way: base 12_500 and extra 4_500.
+    assert R.taxable_social_security(30_000, 20_000, 0, 0, "single",
+                                     base_scale=0.5) == pytest.approx(
+        min(0.5 * 4_500 + 0.85 * (35_000 - 12_500 - 4_500), 0.85 * 30_000))
+
+
 # ── state/local refund (tax-benefit rule) ────────────────────────────────
 
 
