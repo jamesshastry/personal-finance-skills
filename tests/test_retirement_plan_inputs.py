@@ -250,3 +250,38 @@ def test_first_death_before_first_year_is_named(older_couple):
     year = int(str(older_couple["meta"]["as_of"])[:4])
     fd["age"] = year - member["birth_year"] - 1
     assert "retirement_tax_plan.first_death" in I.from_facts(older_couple)
+
+
+# ── the spouse's benefit: own record or the spousal top-up ───────────────
+
+
+def test_spouse_with_small_own_benefit_gets_the_spousal_amount(older_couple):
+    # Worker PIA is 3000 (the figure at full retirement age, 67). The spouse
+    # claims at 67, so the spousal amount is half of it, not reduced.
+    older_couple["social_security"]["spouse_own_projected_monthly"] = 400
+    inp = I.from_facts(older_couple)
+    assert inp.people[1].ss_annual == pytest.approx(12 * 1500)
+    assert inp.spouse_benefit_basis == "spousal"
+
+
+def test_spouse_with_large_own_benefit_keeps_their_own(older_couple):
+    older_couple["social_security"]["spouse_own_projected_monthly"] = 2500
+    inp = I.from_facts(older_couple)
+    assert inp.people[1].ss_annual == pytest.approx(12 * 2500)
+    assert inp.spouse_benefit_basis == "own"
+
+
+def test_early_spousal_claim_is_reduced(older_couple):
+    # Claiming at 64 is 36 months before 67: 75% of the full spousal amount.
+    older_couple["social_security"]["spouse_own_projected_monthly"] = 400
+    older_couple["retirement_tax_plan"]["spouse_claim_age"] = 64
+    inp = I.from_facts(older_couple)
+    assert inp.people[1].ss_annual == pytest.approx(12 * 1500 * 0.75)
+
+
+def test_unknown_worker_pia_falls_back_to_own(older_couple):
+    older_couple["social_security"]["spouse_own_projected_monthly"] = 400
+    older_couple["social_security"].pop("full_retirement_age")
+    inp = I.from_facts(older_couple)
+    assert inp.people[1].ss_annual == pytest.approx(12 * 400)
+    assert inp.spouse_benefit_basis == "own_unchecked"

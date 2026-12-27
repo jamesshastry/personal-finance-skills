@@ -42,9 +42,10 @@ def build(data: dict, w: cli.Writer) -> None:
         w(f"**How to resolve it.** {c.resolution}")
         if c.quantified_by:
             w()
-            w(f"> **Sized elsewhere.** `{c.quantified_by}` computes the "
-              "overlap and, where the inputs allow, the cost. This entry says "
-              "the conflict exists; that one says how much it is worth.")
+            w(f"> **Sized elsewhere.** The overlap and, where the inputs "
+              f"allow, the cost are worked out in `{c.quantified_by}`. This "
+              "entry says the conflict exists; that code says how much it is "
+              "worth.")
 
     if r.dormant:
         w()

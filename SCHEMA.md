@@ -689,7 +689,7 @@ retirement_tax_plan:
   inflation_rate: 0.025            # shrinks the thresholds fixed in law
   heirs_tax_rate: 0.24             # tax heirs pay on traditional money left at the end
   first_death: { member: a1, age: 85 }   # married couples only; or the word not_modelled
-  prior_irmaa_magi: { 2025: 0, 2026: 0 } # optional; income from before meta.as_of
+  prior_irmaa_magi: { 2024: 0, 2025: 0 } # optional; with as_of in 2026, the two years before
 ```
 
 - **`wages_by_member`** needs a figure for the primary and, for a couple, the spouse. A member
@@ -699,7 +699,11 @@ retirement_tax_plan:
   retires. The shares must add to 1, or the skill stops. Pre-tax shares lower taxable wages.
 - **`spouse_retirement_age`, `spouse_claim_age`, and `first_death`** are needed only when a
   `spouse` member exists. The spouse's benefit comes from
-  `social_security.spouse_own_projected_monthly`, which is then needed too.
+  `social_security.spouse_own_projected_monthly`, which is then needed too. The spouse gets
+  the larger of that own benefit and the spousal amount: half the worker's PIA (the
+  `retirement_monthly` figure at `full_retirement_age`), cut for a claim before full
+  retirement age. Without the worker's PIA, only the own benefit is used and the report says
+  so.
 - **`first_death` uses a word, not `null`, for "not modelled."** In this file `null` means
   nobody has looked yet. With a member and age, the survivor files jointly in the year of death,
   then single (or as a qualifying surviving spouse for two years when a dependent is listed).

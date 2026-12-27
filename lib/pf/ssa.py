@@ -336,6 +336,30 @@ def worker_pia_from_statement(ss: dict | None) -> float | None:
     return None
 
 
+#: 20 CFR 404.410(b); SSA "Benefits for spouses". A spousal benefit claimed
+#: before full retirement age is cut by 25/36 of 1% for each month early, for
+#: up to 36 months, and by 5/12 of 1% for each month past 36.
+SPOUSAL_REDUCTION_FIRST_36 = 25 / 36 / 100
+SPOUSAL_REDUCTION_BEYOND_36 = 5 / 12 / 100
+#: A spousal benefit is at most this share of the worker's PIA.
+SPOUSAL_SHARE_OF_PIA = 0.5
+
+
+def spousal_factor(claim_age: float, full_age: float) -> float:
+    """The share of the full spousal benefit paid at a claim age.
+
+    At or after full retirement age it is 1.0: a spousal benefit earns no
+    delayed credits. Ages are in years; months early = 12 x the gap.
+    """
+    months = round(12 * (full_age - claim_age))
+    if months <= 0:
+        return 1.0
+    first = min(months, 36)
+    beyond = max(0, months - 36)
+    return 1 - (first * SPOUSAL_REDUCTION_FIRST_36
+                + beyond * SPOUSAL_REDUCTION_BEYOND_36)
+
+
 def credit_building_notes(*, own_projected_monthly: float | None,
                           worker_pia_monthly: float | None) -> list[str]:
     """What to tell a spouse deciding whether more credits are worth earning.

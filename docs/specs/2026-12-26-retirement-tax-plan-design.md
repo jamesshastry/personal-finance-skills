@@ -118,7 +118,7 @@ retirement_tax_plan:
   inflation_rate: 0.025
   heirs_tax_rate: 0.24
   first_death: { member: a1, age: 85 }         # or the word not_modelled
-  prior_irmaa_magi: { 2025: 0, 2026: 0 }       # optional; see REQ-013
+  prior_irmaa_magi: { 2024: 0, 2025: 0 }       # optional; see REQ-013
 ```
 
 Single-filer IRMAA tiers are new: `assumptions.irmaa_tiers_single`, next to the joint tiers.

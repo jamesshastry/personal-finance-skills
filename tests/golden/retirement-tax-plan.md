@@ -2,20 +2,20 @@
 
 ## Summary
 
-**fill_12 leaves the most to heirs after tax: $606,552 more than none.**
+**The fill-to-12% plan leaves the most to heirs after tax: $629,147 more than the no-conversion plan.**
 
 Money left to heirs after tax is taxable + Roth + traditional × (1 − 24%), at the end of 2082. Spending is the same in every plan: $96,000 a year.
 
 | Rank | Plan | Left to heirs after tax | Lifetime tax | Lifetime IRMAA | ACA subsidy lost | Heirs' tax |
 |---|---|---|---|---|---|---|
-| 1 | **fill_12** | $5,760,910 | $495,944 | $0 | $0 | $0 |
-| 2 | none | $5,154,359 | $878,885 | $42,348 | $0 | $322,965 |
-| 3 | fill_22 | $4,989,097 | $487,973 | $0 | $0 | $0 |
-| 4 | fill_24 | $4,953,157 | $487,311 | $0 | $0 | $0 |
+| 1 | **fill_12** | $6,291,233 | $512,956 | $0 | $0 | $0 |
+| 2 | none | $5,662,086 | $908,506 | $42,348 | $0 | $322,965 |
+| 3 | fill_22 | $5,557,293 | $487,973 | $0 | $0 | $0 |
+| 4 | fill_24 | $5,521,354 | $487,311 | $0 | $0 | $0 |
 
 Lifetime tax is federal tax, state tax, and any early withdrawal penalty. Heirs' tax is the traditional money left at the end times 24%.
 
-The plans:
+The plans, by the short names used in the tables:
 
 - **none**: no conversions.
 - **fill_12**: convert up to the top of the 12% bracket each year.
@@ -35,15 +35,17 @@ The four plans are run again at each growth rate below and at two heirs' tax rat
 | 7% | 24% | fill_12 |
 | 7% | 14% | fill_12 |
 
-**The winner does not change.** fill_12 leaves the most in all 6 cases.
+**The winner does not change.** The fill-to-12% plan leaves the most in all 6 cases.
 
-Growth stays the same in every year of each run. This is not a Monte Carlo test, and it does not show what happens in a bad market.
+Growth stays the same in every year of each run. The check does not use random returns, so it does not show what a bad market would do.
 
 ## Key years
 
-Each table shows only the key years: the first year, each person's retirement year, the years each person turns 63 and 65, each owner's first RMD year, the first death, the first single-filing year, and the last year. A year that is key for more than one reason is shown once. Run with `--structured-output` to save every year of every plan.
+Each table shows only the key years: the first year, each person's retirement year, the years each person turns 63 and 65, the first RMD year of each person who has traditional money, the first death, the first single-filing year, and the last year. A year that is key for more than one reason is shown once. Run with `--structured-output` to save every year of every plan.
 
 Income is wages after pre-tax savings, plus Social Security, plus RMDs. Balances are at the end of the year. "unknown" means the IRMAA for that year cannot be worked out. "—" means there is no ACA subsidy figure that year.
+
+When the no-conversion plan's income is under the poverty line, the skill has no subsidy figure for it, so the subsidy lost shows $0. Medicaid is not counted.
 
 ### none
 
@@ -55,11 +57,10 @@ Income is wages after pre-tax savings, plus Social Security, plus RMDs. Balances
 | 2048 | a1 63, a2 61 | joint | $0 | $0 | $0 | $0 | $0 | — | $0 | $1,753,850 | $151,036 | $951,792 |
 | 2050 | a1 65, a2 63 | joint | $0 | $0 | $0 | $0 | $0 | — | $0 | $1,896,965 | $163,361 | $825,785 |
 | 2052 | a1 67, a2 65 | joint | $38,400 | $0 | $0 | $0 | $0 | — | $0 | $2,051,757 | $176,691 | $729,431 |
-| 2060 | a1 75, a2 73 | joint | $152,955 | $0 | $13,838 | $0 | $0 | — | $109,755 | $2,693,826 | $241,814 | $585,489 |
-| 2062 | a1 77, a2 75 | joint | $160,378 | $0 | $15,471 | $0 | $0 | — | $117,178 | $2,668,839 | $261,546 | $734,060 |
-| 2070 | a1 85, a2 83 | joint | $194,232 | $0 | $22,919 | $0 | $0 | — | $151,032 | $2,356,101 | $357,944 | $1,608,599 |
-| 2073 | a2 86 | single | $186,221 | $0 | $31,553 | $0 | $4,235 | — | $147,821 | $2,183,020 | $402,638 | $2,007,457 |
-| 2082 | a2 95 | single | $202,189 | $0 | $35,385 | $0 | $4,235 | — | $163,789 | $1,345,690 | $573,079 | $3,558,555 |
+| 2060 | a1 75, a2 73 | joint | $167,355 | $0 | $16,531 | $0 | $0 | — | $109,755 | $2,693,826 | $241,814 | $700,973 |
+| 2070 | a1 85, a2 83 | joint | $208,632 | $0 | $25,612 | $0 | $0 | — | $151,032 | $2,356,101 | $357,944 | $1,925,724 |
+| 2073 | a2 86 | single | $186,221 | $0 | $31,553 | $0 | $4,235 | — | $147,821 | $2,183,020 | $402,638 | $2,364,180 |
+| 2082 | a2 95 | single | $202,189 | $0 | $35,385 | $0 | $4,235 | — | $163,789 | $1,345,690 | $573,079 | $4,066,283 |
 
 ### fill_12
 
@@ -71,11 +72,10 @@ Income is wages after pre-tax savings, plus Social Security, plus RMDs. Balances
 | 2048 | a1 63, a2 61 | joint | $0 | $133,000 | $11,600 | $0 | $0 | $0 | $0 | $1,166,480 | $738,407 | $900,563 |
 | 2050 | a1 65, a2 63 | joint | $0 | $134,650 | $11,600 | $0 | $0 | $0 | $0 | $977,776 | $1,082,550 | $745,764 |
 | 2052 | a1 67, a2 65 | joint | $38,400 | $103,660 | $11,600 | $0 | $0 | — | $0 | $804,118 | $1,424,330 | $618,271 |
-| 2060 | a1 75, a2 73 | joint | $52,746 | $90,034 | $11,600 | $0 | $0 | — | $9,546 | $140,653 | $2,899,205 | $232,372 |
-| 2062 | a1 77, a2 75 | joint | $45,065 | $40,850 | $4,776 | $0 | $0 | — | $1,865 | $0 | $3,279,551 | $130,158 |
-| 2070 | a1 85, a2 83 | joint | $43,200 | $0 | $0 | $0 | $0 | — | $0 | $0 | $4,160,451 | $0 |
-| 2073 | a2 86 | single | $38,400 | $0 | $0 | $0 | $0 | — | $0 | $0 | $4,492,945 | $0 |
-| 2082 | a2 95 | single | $38,400 | $0 | $0 | $0 | $0 | — | $0 | $0 | $5,760,910 | $0 |
+| 2060 | a1 75, a2 73 | joint | $70,578 | $74,362 | $11,600 | $0 | $0 | — | $12,978 | $241,195 | $2,795,093 | $354,227 |
+| 2070 | a1 85, a2 83 | joint | $57,600 | $0 | $0 | $0 | $0 | — | $0 | $0 | $4,464,737 | $26,952 |
+| 2073 | a2 86 | single | $38,400 | $0 | $0 | $0 | $0 | — | $0 | $0 | $4,865,543 | $0 |
+| 2082 | a2 95 | single | $38,400 | $0 | $0 | $0 | $0 | — | $0 | $0 | $6,291,233 | $0 |
 
 ### fill_22
 
@@ -87,11 +87,10 @@ Income is wages after pre-tax savings, plus Social Security, plus RMDs. Balances
 | 2048 | a1 63, a2 61 | joint | $0 | $0 | $0 | $0 | $0 | — | $0 | $0 | $1,904,887 | $573,814 |
 | 2050 | a1 65, a2 63 | joint | $0 | $0 | $0 | $0 | $0 | — | $0 | $0 | $2,060,325 | $416,964 |
 | 2052 | a1 67, a2 65 | joint | $38,400 | $0 | $0 | $0 | $0 | — | $0 | $0 | $2,228,448 | $287,250 |
-| 2060 | a1 75, a2 73 | joint | $43,200 | $0 | $0 | $0 | $0 | — | $0 | $0 | $2,930,366 | $0 |
-| 2062 | a1 77, a2 75 | joint | $43,200 | $0 | $0 | $0 | $0 | — | $0 | $0 | $3,057,464 | $0 |
-| 2070 | a1 85, a2 83 | joint | $43,200 | $0 | $0 | $0 | $0 | — | $0 | $0 | $3,678,379 | $0 |
-| 2073 | a2 86 | single | $38,400 | $0 | $0 | $0 | $0 | — | $0 | $0 | $3,950,679 | $0 |
-| 2082 | a2 95 | single | $38,400 | $0 | $0 | $0 | $0 | — | $0 | $0 | $4,989,097 | $0 |
+| 2060 | a1 75, a2 73 | joint | $57,600 | $0 | $0 | $0 | $0 | — | $0 | $0 | $3,048,651 | $0 |
+| 2070 | a1 85, a2 83 | joint | $57,600 | $0 | $0 | $0 | $0 | — | $0 | $0 | $4,033,272 | $0 |
+| 2073 | a2 86 | single | $38,400 | $0 | $0 | $0 | $0 | — | $0 | $0 | $4,349,887 | $0 |
+| 2082 | a2 95 | single | $38,400 | $0 | $0 | $0 | $0 | — | $0 | $0 | $5,557,293 | $0 |
 
 ### fill_24
 
@@ -103,15 +102,14 @@ Income is wages after pre-tax savings, plus Social Security, plus RMDs. Balances
 | 2048 | a1 63, a2 61 | joint | $0 | $0 | $0 | $0 | $0 | — | $0 | $0 | $1,904,887 | $564,342 |
 | 2050 | a1 65, a2 63 | joint | $0 | $0 | $0 | $0 | $0 | — | $0 | $0 | $2,060,325 | $406,719 |
 | 2052 | a1 67, a2 65 | joint | $38,400 | $0 | $0 | $0 | $0 | — | $0 | $0 | $2,228,448 | $276,170 |
-| 2060 | a1 75, a2 73 | joint | $43,200 | $0 | $0 | $0 | $0 | — | $0 | $0 | $2,915,201 | $0 |
-| 2062 | a1 77, a2 75 | joint | $43,200 | $0 | $0 | $0 | $0 | — | $0 | $0 | $3,041,061 | $0 |
-| 2070 | a1 85, a2 83 | joint | $43,200 | $0 | $0 | $0 | $0 | — | $0 | $0 | $3,655,931 | $0 |
-| 2073 | a2 86 | single | $38,400 | $0 | $0 | $0 | $0 | — | $0 | $0 | $3,925,429 | $0 |
-| 2082 | a2 95 | single | $38,400 | $0 | $0 | $0 | $0 | — | $0 | $0 | $4,953,157 | $0 |
+| 2060 | a1 75, a2 73 | joint | $57,600 | $0 | $0 | $0 | $0 | — | $0 | $0 | $3,033,486 | $0 |
+| 2070 | a1 85, a2 83 | joint | $57,600 | $0 | $0 | $0 | $0 | — | $0 | $0 | $4,010,825 | $0 |
+| 2073 | a2 86 | single | $38,400 | $0 | $0 | $0 | $0 | — | $0 | $0 | $4,324,636 | $0 |
+| 2082 | a2 95 | single | $38,400 | $0 | $0 | $0 | $0 | — | $0 | $0 | $5,521,354 | $0 |
 
 ## Flagged years
 
-These are the years a plan crosses an IRMAA tier or the ACA subsidy limit. A tier is a cliff: one dollar over it costs the whole step.
+These are the years a plan crosses an IRMAA tier or the ACA subsidy limit. Going one dollar over an IRMAA tier costs the whole surcharge for that tier.
 
 - **none**: none
 - **fill_12**: 2045 (ACA limit)
@@ -123,20 +121,21 @@ These are the years a plan crosses an IRMAA tier or the ACA subsidy limit. A tie
 **Weakest inputs:** the heirs' tax rate (24%) and the growth rate (4%). Both are guesses about the far future, and both can change the winner. The section above checks how much.
 
 - All money is in today's dollars. The first row is the full year 2026.
-- Tax brackets, the standard deduction, IRMAA tiers, and the ACA poverty line are held at the latest tax table year, in today's dollars.
+- Tax brackets and the standard deduction are held at the latest tax table year, in today's dollars. IRMAA tiers and the ACA poverty line come from the facts file (`assumptions.irmaa_tiers`, `assumptions.irmaa_tiers_single`, and `assumptions.fpl_base`) and are held at those values.
 - Years after 2026 use tax figures projected from the latest tax table (2026).
 - The Social Security tax base amounts are fixed in law and not indexed. They shrink each year in today's dollars by the inflation rate (2.5%).
 - Every account grows at a fixed growth rate of 4% a year after inflation. There are no random returns.
 - State tax is a flat 0% of federal taxable income.
 - Savings come out of wages. The pre-tax share lowers taxable wages. Each share stops when its owner retires.
 - Spending and tax are paid from taxable money first, then traditional, then Roth. Taxable money is the taxable and cash rows. HSA and education accounts are not used.
-- Known IRMAA and any ACA subsidy lost against the none plan are paid out of the household's money each year.
-- a1 dies at age 85, in 2070. a2 files jointly that year. A dependent is listed, so a2 then files as a qualifying surviving spouse for 2 years. The skill does not check the child's age. From 2073, a2 files as single.
+- Known IRMAA and any ACA subsidy lost against the no-conversion plan are paid out of the household's money each year.
+- a2's Social Security is $19,200 a year from age 67. This is the spousal amount: half of a1's full benefit, cut if claimed before full retirement age. It is larger than a2's own benefit.
+- a1 dies at age 85, in 2070. a2 files jointly that year. A dependent is listed, so a2 then files as a qualifying surviving spouse for 2 years. That status keeps the joint tax brackets. The skill does not check the child's age. From 2073, a2 files as single.
 - The survivor keeps the larger of the two Social Security benefits. This ignores the cut for a survivor who is under full retirement age. All accounts pass to the survivor.
 
-**Left out:** capital gains on taxable withdrawals; tax each year on dividends and interest; the NIIT; Roth five-year rules; state rules that exempt Social Security or retirement income; ACA premiums that rise with age; Medicaid; qualified charitable distributions; and the timing of heirs' 10-year payout. Married filing separately is not supported.
+**Left out:** capital gains on taxable withdrawals; tax each year on dividends and interest; the 3.8% tax on investment income; Roth five-year rules; state rules that exempt Social Security or retirement income; ACA premiums that rise with age; Medicaid; gifts to charity made straight from an IRA; and the timing of heirs' 10-year payout. The spousal top-up starts at the spouse's claim age, even if the worker has not filed yet. The earnings test (benefits held back while a person under full retirement age still works) is ignored. Married filing separately is not supported.
 
-There is no optimizer. The best path may sit between two plans.
+The skill does not search for the best amount to convert each year. The best path may sit between two plans.
 
 ---
 

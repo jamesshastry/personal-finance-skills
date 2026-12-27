@@ -9,6 +9,7 @@ is too young to reach any of them.
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -92,7 +93,7 @@ def test_summary_ranks_exactly_the_four_plans(older_couple_report):
 def test_summary_names_the_winner_and_the_gap_to_none(older_couple_report):
     summary = section(older_couple_report, "Summary")
     assert "leaves the most to heirs after tax" in summary
-    assert "more than none" in summary
+    assert "more than the no-conversion plan" in summary
 
 
 # ── does the winner hold ──────────────────────────────────────────────────
@@ -217,6 +218,47 @@ def test_structured_output_has_every_row(tmp_path):
     # An unknown value carries a reason. It is never 0.
     for m in metrics:
         assert (m["value"] is None) == bool(m.get("unknown_reason")), m
+
+
+# ── the spousal top-up on the example household ──────────────────────────
+
+
+def test_example_spouse_gets_the_spousal_amount():
+    # a2's own benefit is $400/mo. Half of a1's $3,200 PIA is $1,600/mo,
+    # claimed at full retirement age (67), so no cut: $19,200 a year.
+    p = run(EXAMPLE)
+    assert p.returncode == 0, p.stderr
+    basis = section(p.stdout, "Basis and limits")
+    assert "a2's Social Security is $19,200 a year from age 67" in basis
+    assert "This is the spousal amount" in basis
+
+
+def test_unknown_worker_pia_says_the_top_up_was_not_checked(tmp_path):
+    data = older()
+    data["social_security"]["spouse_own_projected_monthly"] = 400
+    data["social_security"].pop("full_retirement_age")
+    p = run(write(tmp_path, data))
+    assert p.returncode == 0, p.stderr
+    assert "spousal top-up could not be checked" in p.stdout
+
+
+# ── the older couple's report, pinned (REQ-001) ──────────────────────────
+
+OLDER_GOLDEN = ROOT / "tests" / "golden" / "retirement-tax-plan-older-couple.md"
+
+
+def test_older_couple_report_matches_its_golden(older_couple_report):
+    from skill_harness import normalise
+    actual = normalise(older_couple_report)
+    if os.environ.get("PF_UPDATE_GOLDEN") == "1":
+        OLDER_GOLDEN.write_text(actual, encoding="utf-8")
+        pytest.skip(f"golden updated: {OLDER_GOLDEN.name}")
+    assert OLDER_GOLDEN.is_file(), (
+        "no golden for the older couple. Generate with:\n"
+        "  PF_UPDATE_GOLDEN=1 pytest tests/test_retirement_plan_report.py")
+    assert actual == OLDER_GOLDEN.read_text(encoding="utf-8"), (
+        "older-couple report changed. If intended, regenerate with "
+        "PF_UPDATE_GOLDEN=1 and read the diff before committing.")
 
 
 # ── the example fields this skill filled keep their null branch ──────────

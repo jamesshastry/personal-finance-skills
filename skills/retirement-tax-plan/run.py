@@ -39,8 +39,20 @@ PLAN_TEXT = {
     "fill_22": "convert up to the top of the 22% bracket each year",
     "fill_24": "convert up to the top of the 24% bracket each year",
 }
+#: How each plan is named in sentences. Table cells use the short ids, with
+#: the legend in the summary.
+PLAN_NAME = {
+    "none": "the no-conversion plan",
+    "fill_12": "the fill-to-12% plan",
+    "fill_22": "the fill-to-22% plan",
+    "fill_24": "the fill-to-24% plan",
+}
 FILING_TEXT = {"mfj": "joint", "single": "single", "qss": "surviving spouse"}
 FLAG_TEXT = {RP.FLAG_IRMAA: "IRMAA tier", RP.FLAG_ACA: "ACA limit"}
+
+
+def _cap(text: str) -> str:
+    return text[:1].upper() + text[1:]
 
 
 def pct(rate: float) -> str:
@@ -61,13 +73,21 @@ def _summary(w: cli.Writer, inp: RI.Inputs, comp: RC.Comparison) -> None:
           "ranking is skipped.")
         w()
     else:
-        w(f"**{comp.findings[0]}**")
+        by_plan = {r.projection.plan: r for r in comp.results}
+        winner = comp.ranked[0]
+        if winner == RC.BASE_PLAN:
+            w("**No conversion plan beats doing nothing.** The no-conversion "
+              "plan leaves the most to heirs after tax.")
+        else:
+            more = (by_plan[winner].after_tax_to_heirs
+                    - by_plan[RC.BASE_PLAN].after_tax_to_heirs)
+            w(f"**{_cap(PLAN_NAME[winner])} leaves the most to heirs after "
+              f"tax: {m(more)} more than the no-conversion plan.**")
         w()
         w("Money left to heirs after tax is taxable + Roth + traditional × "
           f"(1 − {pct(inp.heirs_rate)}), at the end of {last}. Spending is "
           f"the same in every plan: {m(inp.spending)} a year.")
         w()
-        by_plan = {r.projection.plan: r for r in comp.results}
         rows = []
         for i, plan in enumerate(comp.ranked, 1):
             r = by_plan[plan]
@@ -82,15 +102,26 @@ def _summary(w: cli.Writer, inp: RI.Inputs, comp: RC.Comparison) -> None:
           "penalty. Heirs' tax is the traditional money left at the end times "
           f"{pct(inp.heirs_rate)}.")
         w()
-    w("The plans:")
+    w("The plans, by the short names used in the tables:")
     w()
     for plan in RP.PLANS:
         w(f"- **{plan}**: {PLAN_TEXT[plan]}.")
     w()
-    # The first finding is the headline above; the rest are notes.
-    for f in comp.findings[1:]:
-        w(f"- {f}")
-    if len(comp.findings) > 1:
+    notes = []
+    for r in comp.results:
+        ran_out = next((row.income.year for row in r.projection.rows
+                        if RP.FLAG_MONEY in row.flags), None)
+        if ran_out is not None:
+            notes.append(f"In {PLAN_NAME[r.projection.plan]}, money runs out "
+                         f"in {ran_out}.")
+    unknown = comp.results[0].irmaa_unknown_years
+    if unknown:
+        notes.append("IRMAA is not known for "
+                     f"{', '.join(str(y) for y in unknown)}. It is left out "
+                     "of the totals above, not counted as zero.")
+    for n in notes:
+        w(f"- {n}")
+    if notes:
         w()
 
 
@@ -118,15 +149,16 @@ def _winner_holds(w: cli.Writer, inp: RI.Inputs, comp: RC.Comparison) -> None:
     w()
     changed = [c for c in cases if c[2] != winner]
     if not changed:
-        w(f"**The winner does not change.** {winner} leaves the most in all "
-          f"{len(cases)} cases.")
+        w(f"**The winner does not change.** {_cap(PLAN_NAME[winner])} leaves "
+          f"the most in all {len(cases)} cases.")
     else:
         w(f"**The winner changes in {len(changed)} of {len(cases)} cases.** "
-          f"{winner} wins the base case, but another plan (in bold) leaves "
+          f"{_cap(PLAN_NAME[winner])} wins the base case, but another plan "
+          "(in bold) leaves "
           "more in the cases above. Treat the ranking as close.")
     w()
-    w("Growth stays the same in every year of each run. This is not a Monte "
-      "Carlo test, and it does not show what happens in a bad market.")
+    w("Growth stays the same in every year of each run. The check does not "
+      "use random returns, so it does not show what a bad market would do.")
     w()
 
 
@@ -138,8 +170,8 @@ def _key_years(w: cli.Writer, inp: RI.Inputs, comp: RC.Comparison) -> None:
     w("## Key years")
     w()
     w("Each table shows only the key years: the first year, each person's "
-      "retirement year, the years each person turns 63 and 65, each owner's "
-      "first RMD year, the first death, the first single-filing year, and "
+      "retirement year, the years each person turns 63 and 65, the first RMD "
+      "year of each person who has traditional money, the first death, the first single-filing year, and "
       "the last year. A year that is key for more than one reason is shown "
       "once. Run with `--structured-output` to save every year of every plan.")
     w()
@@ -147,6 +179,10 @@ def _key_years(w: cli.Writer, inp: RI.Inputs, comp: RC.Comparison) -> None:
       "RMDs. Balances are at the end of the year. \"unknown\" means the IRMAA "
       "for that year cannot be worked out. \"—\" means there is no ACA "
       "subsidy figure that year.")
+    w()
+    w("When the no-conversion plan's income is under the poverty line, the "
+      "skill has no subsidy figure for it, so the subsidy lost shows $0. "
+      "Medicaid is not counted.")
     w()
     results = comp.results[:1] if comp.identical else comp.results
     for r in results:
@@ -179,7 +215,8 @@ def _flagged(w: cli.Writer, comp: RC.Comparison) -> None:
     w("## Flagged years")
     w()
     w("These are the years a plan crosses an IRMAA tier or the ACA subsidy "
-      "limit. A tier is a cliff: one dollar over it costs the whole step.")
+      "limit. Going one dollar over an IRMAA tier costs the whole surcharge "
+      "for that tier.")
     w()
     any_flag = False
     for r in comp.results:
@@ -199,6 +236,25 @@ def _flagged(w: cli.Writer, comp: RC.Comparison) -> None:
         w()
 
 
+def _spouse_text(inp: RI.Inputs) -> list[str]:
+    if not inp.married or len(inp.people) < 2:
+        return []
+    worker, spouse = inp.people[0], inp.people[1]
+    paid = (f"{spouse.id}'s Social Security is {m(spouse.ss_annual)} a year "
+            f"from age {spouse.claim_age}.")
+    if inp.spouse_benefit_basis == "spousal":
+        return [paid + f" This is the spousal amount: half of {worker.id}'s "
+                "full benefit, cut if claimed before full retirement age. It "
+                f"is larger than "
+                f"{spouse.id}'s own benefit."]
+    if inp.spouse_benefit_basis == "own_unchecked":
+        return [paid + f" This is {spouse.id}'s own benefit. The spousal "
+                f"top-up could not be checked, because {worker.id}'s full "
+                "benefit at full retirement age is not in the facts file."]
+    return [paid + f" This is {spouse.id}'s own benefit. It is at least as "
+            "large as the spousal amount."]
+
+
 def _death_text(inp: RI.Inputs) -> list[str]:
     if not inp.married:
         return ["This is a single filer, so there is no first death to model."]
@@ -211,7 +267,8 @@ def _death_text(inp: RI.Inputs) -> list[str]:
     survivor = next(p.id for p in inp.people if p.id != pid)
     if inp.dependent_birth_years:
         after = (f"A dependent is listed, so {survivor} then files as a "
-                 f"qualifying surviving spouse for {RP.QSS_YEARS} years. The "
+                 f"qualifying surviving spouse for {RP.QSS_YEARS} years. That "
+                 "status keeps the joint tax brackets. The "
                  "skill does not check the child's age. From "
                  f"{year + 1 + RP.QSS_YEARS}, {survivor} files as single.")
     else:
@@ -236,9 +293,11 @@ def _basis(w: cli.Writer, inp: RI.Inputs, comp: RC.Comparison) -> None:
     w()
     w(f"- All money is in today's dollars. The first row is the full year "
       f"{inp.as_of_year}.")
-    w("- Tax brackets, the standard deduction, IRMAA tiers, and the ACA "
-      "poverty line are held at the latest tax table year, in today's "
-      "dollars.")
+    w("- Tax brackets and the standard deduction are held at the latest tax "
+      "table year, in today's dollars. IRMAA tiers and the ACA poverty line "
+      "come from the facts file (`assumptions.irmaa_tiers`, "
+      "`assumptions.irmaa_tiers_single`, and `assumptions.fpl_base`) and "
+      "are held at those values.")
     if any(r.projection.projected_tables for r in comp.results):
         w(f"- Years after {latest} use tax figures projected from the latest "
           f"tax table ({latest}).")
@@ -253,7 +312,8 @@ def _basis(w: cli.Writer, inp: RI.Inputs, comp: RC.Comparison) -> None:
     w("- Spending and tax are paid from taxable money first, then "
       "traditional, then Roth. Taxable money is the taxable and cash rows. "
       "HSA and education accounts are not used.")
-    w("- Known IRMAA and any ACA subsidy lost against the none plan are paid "
+    w("- Known IRMAA and any ACA subsidy lost against the no-conversion plan "
+      "are paid "
       "out of the household's money each year.")
     unknown = comp.results[0].irmaa_unknown_years
     if unknown:
@@ -261,17 +321,23 @@ def _basis(w: cli.Writer, inp: RI.Inputs, comp: RC.Comparison) -> None:
           f"{', '.join(str(y) for y in unknown)}. Those years are left out of "
           "the totals, not counted as zero. Add "
           "`retirement_tax_plan.prior_irmaa_magi` to fill them in.")
+    for line in _spouse_text(inp):
+        w(f"- {line}")
     for line in _death_text(inp):
         w(f"- {line}")
     w()
     w("**Left out:** capital gains on taxable withdrawals; tax each year on "
-      "dividends and interest; the NIIT; Roth five-year rules; state rules "
-      "that exempt Social Security or retirement income; ACA premiums that "
-      "rise with age; Medicaid; qualified charitable distributions; and the "
-      "timing of heirs' 10-year payout. Married filing separately is not "
-      "supported.")
+      "dividends and interest; the 3.8% tax on investment income; Roth "
+      "five-year rules; state rules that exempt Social Security or "
+      "retirement income; ACA premiums that rise with age; Medicaid; gifts "
+      "to charity made straight from an IRA; and the timing of heirs' "
+      "10-year payout. The spousal top-up starts at the spouse's claim age, "
+      "even if the worker has not filed yet. The earnings test (benefits held "
+      "back while a person under full retirement age still works) is "
+      "ignored. Married filing separately is not supported.")
     w()
-    w("There is no optimizer. The best path may sit between two plans.")
+    w("The skill does not search for the best amount to convert each year. "
+      "The best path may sit between two plans.")
 
 
 def build(data: dict, w: cli.Writer) -> None:

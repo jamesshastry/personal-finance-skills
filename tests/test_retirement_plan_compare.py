@@ -286,3 +286,27 @@ def test_sensitivity_says_when_winner_changes():
     winners_by_rate = {h: {w for _, hh, w in out if hh == h} for h in (0.45, 0.0)}
     assert winners_by_rate[0.0] != winners_by_rate[0.45]
     assert len({w for _, _, w in out}) > 1
+
+
+def test_key_years_skip_rmd_year_for_a_person_with_no_traditional_money(
+        older_inputs):
+    # p2 has no traditional balance and no pre-tax saving, so p2's first
+    # RMD year (2037) is not a key year. p1's (2031) still is.
+    from dataclasses import replace
+    inp = replace(older_inputs,
+                  traditional={"p1": older_inputs.traditional["p1"], "p2": 0.0},
+                  savings_split=tuple(s for s in older_inputs.savings_split
+                                      if s.owner != "p2"
+                                      or s.account_type != "tax_deferred"))
+    cmp = C.compare(inp)
+    years = C.key_years(inp, cmp.results[0])
+    assert 2031 in years and 2037 not in years
+
+
+def test_key_years_keep_rmd_year_for_a_pre_tax_saver(older_inputs):
+    from dataclasses import replace
+    inp = replace(older_inputs,
+                  traditional={"p1": older_inputs.traditional["p1"], "p2": 0.0},
+                  savings_split=(I.SavingsShare("p2", "tax_deferred", 1.0),))
+    years = C.key_years(inp, C.compare(inp).results[0])
+    assert 2037 in years

@@ -309,6 +309,7 @@ from . import property as _property  # noqa: E402
 from . import realestate as _re  # noqa: E402
 from . import reporting as _reporting  # noqa: E402
 from . import retirement as _retire  # noqa: E402
+from . import retirement_plan as _rtp_plan  # noqa: E402
 from . import retirement_plan_compare as _rtp  # noqa: E402
 from . import retirement_plan_inputs as _rtp_inputs  # noqa: E402
 from . import ssa as _ssa  # noqa: E402
@@ -1224,7 +1225,14 @@ def _retirement_tax_plan(data: dict) -> "Outcome":
     elif comp.ranked[0] == _rtp.BASE_PLAN:
         out = ok(skill, "No conversion plan leaves more to heirs after tax than doing nothing")
     else:
-        out = act(skill, comp.findings[0], TIER_OPTIMISE,
+        by_plan = {r.projection.plan: r for r in comp.results}
+        winner = comp.ranked[0]
+        more = (by_plan[winner].after_tax_to_heirs
+                - by_plan[_rtp.BASE_PLAN].after_tax_to_heirs)
+        rate = _rtp_plan.TARGET_RATE[winner]
+        out = act(skill,
+                  f"Converting up to the top of the {rate:.0%} bracket each year leaves {_money(more)} more to heirs after tax than no conversions",
+                  TIER_OPTIMISE,
                   detail="Ranked by money left to heirs after tax, with the same spending in every plan.")
     out.findings.extend(comp.findings[1:])
     return out

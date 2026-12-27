@@ -1410,9 +1410,11 @@ social_security:
   payable_abroad: null          # null = nobody has checked. Not "yes".
   totalization_agreement: false
   # FUTILE-CREDITS CASE — the spouse's own statement projects a small benefit
-  # (four credits so far). It is below half the worker's PIA, so further
-  # credits do not raise the household total. The null branch, where the
-  # skill names the 50%-of-PIA threshold instead, is covered by unit tests.
+  # (four credits so far). It is below half the worker's PIA, so the spousal
+  # top-up covers it: retirement-tax-plan pays the spousal amount, and
+  # social-security-timing says further credits do not raise the household
+  # total. The null branch, where the skill names the 50%-of-PIA threshold
+  # instead, is covered by unit tests.
   spouse_own_projected_monthly: 400
 
 property_review:

@@ -19,6 +19,7 @@ from . import facts as _facts
 from . import healthcare as _hc
 from . import limits as _limits
 from . import retirement as _ret
+from . import ssa as _ssa
 
 ACCOUNT_TYPES = ("tax_deferred", "roth", "taxable")
 NOT_MODELLED = "not_modelled"
@@ -74,6 +75,10 @@ class Inputs:
     irmaa_single: list[_hc.IrmaaTier]   # [] when not needed
     aca: _hc.SubsidyParams | None       # None when no gap year
     prior_irmaa_magi: dict[int, float]
+    #: How the spouse's benefit was set: "own", "spousal" (half the worker's
+    #: PIA, reduced for an early claim, is larger), or "own_unchecked" (the
+    #: worker's PIA is not on file). None for a single filer.
+    spouse_benefit_basis: str | None = None
 
 
 def _num(value: Any) -> float | None:
@@ -285,6 +290,7 @@ def from_facts(data: dict) -> Inputs | list[str]:
 
     # Spouse benefit.
     spouse_ss = None
+    spouse_basis = None
     if spouse_i is not None and spouse_claim is not None \
             and spouse_monthly is not None:
         sby = _int(members[spouse_i].get("birth_year"))
@@ -292,8 +298,19 @@ def from_facts(data: dict) -> Inputs | list[str]:
         if sfra is None:
             need(f"household.members[{spouse_i}].birth_year")
         else:
-            spouse_ss = 12 * spouse_monthly * _ret.benefit_multiplier(
+            # The larger of the spouse's own benefit and the spousal benefit.
+            # The spousal part is taken from the spouse's claim age, even if
+            # the worker has not filed yet. The earnings test is ignored.
+            own = 12 * spouse_monthly * _ret.benefit_multiplier(
                 spouse_claim, sfra)
+            pia = _ssa.worker_pia_from_statement(ss)
+            if pia is None:
+                spouse_ss, spouse_basis = own, "own_unchecked"
+            else:
+                spousal = (12 * _ssa.SPOUSAL_SHARE_OF_PIA * pia
+                           * _ssa.spousal_factor(spouse_claim, sfra))
+                spouse_ss = max(own, spousal)
+                spouse_basis = "spousal" if spousal > own else "own"
     build(spouse_i, spouse_retire, spouse_claim, spouse_ss)
 
     # ── balance sheet ──────────────────────────────────────────────────
@@ -427,4 +444,5 @@ def from_facts(data: dict) -> Inputs | list[str]:
         irmaa_single=irmaa_single,
         aca=aca,
         prior_irmaa_magi=prior,
+        spouse_benefit_basis=spouse_basis,
     )

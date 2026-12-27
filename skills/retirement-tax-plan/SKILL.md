@@ -63,7 +63,8 @@ ranking as close.
    and 65, the first RMD, the first death, the first single year, and the last
    year. The full table is saved with `--structured-output`.
 4. **Flagged years.** Years a plan crosses an IRMAA tier or the ACA limit.
-   These cliffs are where a smaller conversion can save a whole step.
+   One dollar over an IRMAA tier costs the whole surcharge for that tier, so
+   a slightly smaller conversion can save it.
 5. **Basis and limits.** What the numbers assume and what they leave out.
 
 The weakest inputs are the heirs' tax rate and the growth rate. Both are
@@ -77,11 +78,17 @@ guesses about the far future.
 - It does not guess. A missing field stops the skill and is named. An
   unknown IRMAA year is shown as unknown and left out of the totals.
 - It does not compute a Social Security benefit. Each person's benefit comes
-  from the facts file.
+  from the facts file. A spouse gets the larger of their own benefit and the
+  spousal amount: half the worker's full benefit, cut for a claim before
+  full retirement age. Two simple rules are used here. The spousal part
+  starts at the spouse's claim age, even if the worker has not filed yet.
+  The earnings test (benefits held back while a person under full
+  retirement age still works) is ignored.
 - It leaves out capital gains on taxable withdrawals, tax on dividends and
-  interest, the NIIT, Roth five-year rules, state rules for Social Security
-  or retirement income, ACA premiums that rise with age, Medicaid, QCDs, and
-  the timing of heirs' 10-year payout.
+  interest, the 3.8% tax on investment income, Roth five-year rules, state
+  rules for Social Security or retirement income, ACA premiums that rise with
+  age, Medicaid, gifts to charity made straight from an IRA, and the timing
+  of heirs' 10-year payout.
 - It does not support married filing separately.
 - It does not change the facts file, make trades, or file anything.
 

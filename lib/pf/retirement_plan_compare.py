@@ -151,7 +151,8 @@ def key_years(inp: Inputs, result: PlanResult) -> tuple[int, ...]:
     """The years the report prints, sorted, each once.
 
     These are: the first year; each person's retirement year and years of
-    turning 63 and 65; each owner's first RMD year; the first-death year;
+    turning 63 and 65; each owner's first RMD year (only for a person with
+    traditional money or pre-tax saving at the start); the first-death year;
     the first single-filing year; and the last year. Years outside the
     projection are dropped.
     """
@@ -170,7 +171,12 @@ def key_years(inp: Inputs, result: PlanResult) -> tuple[int, ...]:
         rmd_year = max(first, p.birth_year + p.rmd_age)
         died_before = (death_year is not None and inp.first_death[0] == p.id
                        and death_year < rmd_year)
-        if not died_before:
+        # No traditional money at the start and no pre-tax saving: this
+        # person never has an RMD of their own, so the year is not key.
+        has_traditional = inp.traditional.get(p.id, 0.0) > 0 or any(
+            s.owner == p.id and s.account_type == "tax_deferred"
+            and s.share > 0 for s in inp.savings_split)
+        if has_traditional and not died_before:
             wanted.append(rmd_year)
     if death_year is not None:
         wanted.append(death_year)

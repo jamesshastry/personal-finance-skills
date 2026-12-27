@@ -22,7 +22,7 @@ A household running one skill sees confident advice and no hint the other exists
 
 **How to resolve it.** Price it rather than choosing a side. Each converted dollar costs tax now *and* some subsidy now, and saves tax later. The subsidy loss is immediate and certain; the conversion benefit is deferred and depends on future rates. A common shape is to convert lightly or not at all until Medicare starts, then convert hard between 65 and RMDs — but that window may be short, which is exactly the trade-off.
 
-> **Sized elsewhere.** `lib/pf/healthcare.py — magi_conflicts(); lib/pf/retirement_plan_compare.py — compare()` computes the overlap and, where the inputs allow, the cost. This entry says the conflict exists; that one says how much it is worth.
+> **Sized elsewhere.** The overlap and, where the inputs allow, the cost are worked out in `lib/pf/healthcare.py — magi_conflicts(); lib/pf/retirement_plan_compare.py — compare()`. This entry says the conflict exists; that code says how much it is worth.
 
 ## `roth-conversion-window` ⇄ `medicare-enrollment-timing` ⇄ `retirement-tax-plan`
 
@@ -32,7 +32,7 @@ A household running one skill sees confident advice and no hint the other exists
 
 **How to resolve it.** IRMAA tiers are **cliffs, not slopes** — a dollar over a threshold costs the whole step. Size each conversion to the headroom under the next tier rather than to a round number, and remember the lookback means this year's conversion shows up on a premium bill two years from now.
 
-> **Sized elsewhere.** `lib/pf/healthcare.py — magi_conflicts(); lib/pf/retirement_plan_compare.py — compare()` computes the overlap and, where the inputs allow, the cost. This entry says the conflict exists; that one says how much it is worth.
+> **Sized elsewhere.** The overlap and, where the inputs allow, the cost are worked out in `lib/pf/healthcare.py — magi_conflicts(); lib/pf/retirement_plan_compare.py — compare()`. This entry says the conflict exists; that code says how much it is worth.
 
 ## `entity-structure-comparison` ⇄ `solo-retirement-plan-choice`
 
