@@ -264,6 +264,15 @@ def solve_year(inc: YearIncome, plan: str, spending: float,
 
 @dataclass(frozen=True)
 class YearRow:
+    """One year of one plan.
+
+    `irmaa` is 0.0 when nobody is aged 65 or older. It is None only when it
+    is unknown: the MAGI from two years before, or the tier list it needs,
+    is missing. `aca_subsidy` is None outside gap years. In a gap year it
+    is also None when income is under the poverty line, because
+    `subsidy_at` gives no figure there (Medicaid or the coverage gap).
+    `income.wages` is wages after tax-deferred savings.
+    """
     income: YearIncome
     tax: YearTax
     irmaa: float | None          # None = unknown (REQ-013)
@@ -347,6 +356,30 @@ def _tier(magi: float, tiers: list) -> int:
     return -1 if idx is None else idx
 
 
+def _savings(inp: Inputs, working: list[Person]
+             ) -> tuple[dict[str, float], dict[str, float]]:
+    """Tax-deferred and Roth savings this year, by owner.
+
+    Only owners who are working this year save. Taxable shares are left
+    out: they come from the cash left over at the end of the year.
+    """
+    tax_deferred: dict[str, float] = {}
+    roth: dict[str, float] = {}
+    for p in working:
+        td = sum(inp.annual_savings * s.share for s in inp.savings_split
+                 if s.owner == p.id and s.account_type == "tax_deferred")
+        rc = sum(inp.annual_savings * s.share for s in inp.savings_split
+                 if s.owner == p.id and s.account_type == "roth")
+        # Pre-tax savings cannot be more than the owner's own wages. When
+        # they would be, they are cut to the wages. No finding is made.
+        td = min(td, p.wages)
+        if td:
+            tax_deferred[p.id] = td
+        if rc:
+            roth[p.id] = rc
+    return tax_deferred, roth
+
+
 def project(inp: Inputs, plan: str) -> Projection:
     """Every year of one plan, from the as-of year to the year the younger
     person turns 95.
@@ -357,8 +390,18 @@ def project(inp: Inputs, plan: str) -> Projection:
     2. Solve the year with `solve_year`.
     3. Take the withdrawals out. Move the conversion from each owner's
        traditional account to that owner's Roth.
-    4. Add any cash left after spending and tax to taxable money.
-    5. Add the savings shares. Grow every account by the real growth rate.
+    4. Add any cash left after spending, Roth savings, and tax to taxable
+       money. Taxable savings show up here, not as a separate step.
+    5. Add the tax-deferred and Roth savings. Grow every account by the
+       real growth rate.
+
+    Savings are paid out of wages, and `spending` is spending only. While
+    an owner is alive and younger than their retirement age, their
+    tax-deferred shares come out of wages before tax, so they lower AGI.
+    Their Roth shares are paid from cash: `solve_year` is told to fund
+    spending plus Roth savings, and takes money out of accounts if it must.
+    Taxable shares are not added on their own. They are part of the cash
+    left over, which goes to taxable money.
 
     `solve_year` sees totals. Money taken from the traditional or Roth
     accounts, and the conversion, is split across owners in proportion to
@@ -398,7 +441,10 @@ def project(inp: Inputs, plan: str) -> Projection:
 
         rmds = {p.id: _rmd.rmd(traditional[p.id], ages[p.id])
                 for p in living if ages[p.id] >= p.rmd_age}
-        wages = sum(p.wages for p in living if ages[p.id] < p.retirement_age)
+        working = [p for p in living if ages[p.id] < p.retirement_age]
+        gross_wages = sum(p.wages for p in working)
+        tax_deferred_savings, roth_savings = _savings(inp, working)
+        wages = gross_wages - sum(tax_deferred_savings.values())
         ss = _social_security(inp, year, death)
         inc = YearIncome(year=year, filing=filing, ages=ages, wages=wages,
                          social_security=ss, rmd=sum(rmds.values()),
@@ -406,7 +452,8 @@ def project(inp: Inputs, plan: str) -> Projection:
 
         for pid, amount in rmds.items():
             traditional[pid] -= amount
-        tax = solve_year(inc, plan, inp.spending, sum(traditional.values()),
+        outlay = inp.spending + sum(roth_savings.values())
+        tax = solve_year(inc, plan, outlay, sum(traditional.values()),
                          sum(roth.values()), inp)
 
         # Take money out of each account, owner by owner.
@@ -425,22 +472,15 @@ def project(inp: Inputs, plan: str) -> Projection:
         cash_in = (inc.wages + inc.social_security + inc.rmd
                    + tax.taxable_withdrawal + tax.traditional_withdrawal
                    + tax.roth_withdrawal)
-        cash_out = (inp.spending + tax.federal_tax + tax.state_tax
+        cash_out = (outlay + tax.federal_tax + tax.state_tax
                     + tax.penalty)
         taxable += max(0.0, cash_in - cash_out)
 
-        # Savings go to the owner's account while the owner works.
-        for share in inp.savings_split:
-            owner = next((p for p in living if p.id == share.owner), None)
-            if owner is None or ages[owner.id] >= owner.retirement_age:
-                continue
-            amount = inp.annual_savings * share.share
-            if share.account_type == "tax_deferred":
-                traditional[owner.id] = traditional.get(owner.id, 0.0) + amount
-            elif share.account_type == "roth":
-                roth[owner.id] = roth.get(owner.id, 0.0) + amount
-            else:
-                taxable += amount
+        # Tax-deferred and Roth savings go to the owner's account.
+        for pid, amount in tax_deferred_savings.items():
+            traditional[pid] = traditional.get(pid, 0.0) + amount
+        for pid, amount in roth_savings.items():
+            roth[pid] = roth.get(pid, 0.0) + amount
 
         # Grow. Never let a balance go below zero.
         g = 1 + inp.real_growth
@@ -476,7 +516,7 @@ def _irmaa(inp: Inputs, year: int, ages: dict[str, int], filing: str,
     The tier flag is set when this year's MAGI is in a higher tier than last
     year's, both read with this year's tiers, and this year's MAGI will set
     IRMAA for someone, that is, someone alive now will be 65 or older two
-    years from now.
+    years from now. A crossing that never sets anyone's IRMAA is not flagged.
     """
     def tiers_for(status: str) -> list:
         return inp.irmaa_joint if status == "mfj" else inp.irmaa_single

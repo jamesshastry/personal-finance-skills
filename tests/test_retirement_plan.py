@@ -596,17 +596,62 @@ def test_survivor_takes_deceased_benefit_until_own_larger_one_starts():
 
 def test_savings_go_to_owner_account_until_owner_retires():
     # p1 aged 65 retires at 67 (saves 2026, 2027). p2 aged 64 retires at 65
-    # (saves 2026 only). 10_000 a year: half to p1 tax-deferred, 30% to p2
-    # Roth, 20% to taxable money in p1's name.
+    # (saves 2026 only). Each earns 20_000 while working. 10_000 a year:
+    # half to p1 tax-deferred, 30% to p2 Roth, 20% to taxable in p1's name.
     split = (I.SavingsShare("p1", "tax_deferred", 0.5),
              I.SavingsShare("p2", "roth", 0.3),
              I.SavingsShare("p1", "taxable", 0.2))
-    inp = household(person("p1", 1961, retire=67), person("p2", 1962, retire=65),
+    inp = household(person("p1", 1961, retire=67, wages=20_000),
+                    person("p2", 1962, retire=65, wages=20_000),
                     savings=10_000, split=split)
     rows = project(inp, "none").rows[:3]
     assert [r.traditional_end["p1"] for r in rows] == [5_000, 10_000, 10_000]
     assert [r.roth_end["p2"] for r in rows] == [3_000, 3_000, 3_000]
-    assert [r.taxable_end for r in rows] == [2_000, 4_000, 4_000]
+    # Wages after tax-deferred savings: 35_000, then 15_000, then none.
+    assert [r.income.wages for r in rows] == [35_000, 15_000, 0]
+    # No tax: income is under the deduction each year. Cash left over:
+    # 2026: 35_000 - 3_000 Roth = 32_000. 2027: + 15_000. 2028: nothing.
+    assert all(r.tax.federal_tax == 0 for r in rows)
+    assert [r.taxable_end for r in rows] == pytest.approx([32_000, 47_000, 47_000])
+
+
+# One worker aged 50, single, wages 100_000, spending 40_000, saving 10_000.
+def saver(kind: str, wages: float = 100_000) -> I.Inputs:
+    return household(person("p1", 1976, retire=65, wages=wages),
+                     spending=40_000, savings=10_000,
+                     split=(I.SavingsShare("p1", kind, 1.0),))
+
+
+def test_taxable_savings_are_not_counted_twice():
+    r = project(saver("taxable"), "none").rows[0]
+    # 100_000 - 16_100 = 83_900 taxable.
+    # Tax: 1_240 + 4_560 + 22% of 33_500 = 13_170.
+    assert r.tax.federal_tax == pytest.approx(13_170)
+    # W - S - tax, not W - S - tax + 10_000.
+    assert r.taxable_end == pytest.approx(100_000 - 40_000 - 13_170)
+
+
+def test_tax_deferred_savings_lower_agi():
+    r = project(saver("tax_deferred"), "none").rows[0]
+    assert r.tax.agi == pytest.approx(90_000)
+    # 90_000 - 16_100 = 73_900. Tax: 1_240 + 4_560 + 22% of 23_500 = 10_970.
+    assert r.tax.federal_tax == pytest.approx(10_970)
+    assert r.traditional_end["p1"] == pytest.approx(10_000)
+    assert r.taxable_end == pytest.approx(90_000 - 40_000 - 10_970)
+
+
+def test_roth_savings_are_paid_from_cash_after_tax():
+    r = project(saver("roth"), "none").rows[0]
+    assert r.tax.agi == pytest.approx(100_000)
+    assert r.roth_end["p1"] == pytest.approx(10_000)
+    assert r.taxable_end == pytest.approx(100_000 - 40_000 - 10_000 - 13_170)
+
+
+def test_tax_deferred_savings_cut_to_wages():
+    # Wages 4_000 and 10_000 of tax-deferred savings: only 4_000 is saved.
+    r = project(saver("tax_deferred", wages=4_000), "none").rows[0]
+    assert r.income.wages == 0
+    assert r.traditional_end["p1"] == pytest.approx(4_000)
 
 
 def test_money_runs_out_floors_balances_and_flags_year():
