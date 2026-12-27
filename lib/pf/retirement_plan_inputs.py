@@ -26,7 +26,12 @@ SHARE_TOLERANCE = 1e-6
 MEDICARE_AGE = 65
 FIRST_RMD_BIRTH_YEAR = 1951   # earlier birth years have a different RMD age
 DEPENDENT_ROLES = ("dependent",)
-TAXABLE_TYPES = ("taxable", "cash")
+# Cash is not an account type. Cash rows are `taxable` rows with
+# `asset_class: cash`, so taxable money is every `taxable` row.
+TAXABLE_TYPE = "taxable"
+# Types the schema allows. `hsa` and `education` are skipped on purpose.
+SCHEMA_ACCOUNT_TYPES = ("taxable", "tax_deferred", "roth", "hsa", "education")
+SKIPPED_TYPES = ("hsa", "education")
 
 
 @dataclass(frozen=True)
@@ -95,6 +100,15 @@ def _key_int(key: Any) -> int | None:
         return int(str(key).strip())
     except ValueError:
         return None
+
+
+def _is_not_an_account(row: dict) -> bool:
+    """True for an illiquid asset (such as a home) that has no tax wrapper.
+
+    A row with no `account_type` is only skipped when it says it is illiquid.
+    Any other row with a value could be an account, so it must be named.
+    """
+    return "illiquid" in (row.get("liquidity_class"), row.get("tier"))
 
 
 def _needs_aca(people: list[dict], as_of_year: int) -> bool:
@@ -291,7 +305,7 @@ def from_facts(data: dict) -> Inputs | list[str]:
     for i, row in enumerate(rows):
         row = row if isinstance(row, dict) else {}
         kind = row.get("account_type")
-        if kind in TAXABLE_TYPES:
+        if kind == TAXABLE_TYPE:
             value = _num(row.get("value"))
             if value is None:
                 need(f"household.balance_sheet[{i}].value")
@@ -307,6 +321,12 @@ def from_facts(data: dict) -> Inputs | list[str]:
             elif value is not None:
                 bucket = traditional if kind == "tax_deferred" else roth
                 bucket[str(owner)] += value
+        elif kind in SKIPPED_TYPES:
+            pass
+        elif row.get("value") is not None and (
+                kind is not None or not _is_not_an_account(row)):
+            # No type, or a typo: we cannot tell which tax bucket it is in.
+            need(f"household.balance_sheet[{i}].account_type")
 
     # ── savings split ──────────────────────────────────────────────────
     split_raw = plan.get("savings_split")

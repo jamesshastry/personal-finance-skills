@@ -204,3 +204,28 @@ def test_problems_are_not_repeated(older_couple):
     older_couple["household"]["members"][0].pop("birth_year")
     got = I.from_facts(older_couple)
     assert len(got) == len(set(got))
+
+
+def test_row_without_account_type_is_named(older_couple):
+    older_couple["household"]["balance_sheet"][4].pop("account_type")
+    assert "household.balance_sheet[4].account_type" in I.from_facts(
+        older_couple)
+
+
+def test_typo_in_account_type_is_named(older_couple):
+    older_couple["household"]["balance_sheet"][0]["account_type"] = "traditional"
+    assert "household.balance_sheet[0].account_type" in I.from_facts(
+        older_couple)
+
+
+def test_illiquid_row_without_account_type_is_not_an_account(older_couple):
+    older_couple["household"]["balance_sheet"].append(
+        {"id": "home", "value": 500000, "tier": "illiquid"})
+    assert isinstance(I.from_facts(older_couple), I.Inputs)
+
+
+def test_hsa_and_education_rows_are_ignored(older_couple):
+    older_couple["household"]["balance_sheet"].append(
+        {"id": "529", "value": 30000, "account_type": "education"})
+    inp = I.from_facts(older_couple)
+    assert isinstance(inp, I.Inputs) and inp.taxable == 250000
