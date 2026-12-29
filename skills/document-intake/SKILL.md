@@ -96,8 +96,13 @@ For every document the agent reads, whether or not the report flagged it:
    statement, screen, or export for an account, move the older file to
    `inputs/archive/<category>/` instead of deleting it. The category then
    holds only the latest source for that account, and the audit trail stays
-   intact. A corrected tax form replaces the original for that tax year in
-   the same way.
+   intact. Corrected tax forms need the project's retention policy, because
+   an amended return may need the form that was originally filed from. Where
+   the policy keeps only the latest correction, follow it and record what
+   each correction changed. Where no policy exists, archive the earlier
+   versions rather than deleting them, since a correction summary doesn't
+   always carry the full original. A supporting document that the correction
+   doesn't replace, such as an accrued-interest supplement, stays either way.
 7. **Run this report again** and show the user what moved, what you removed,
    and what you archived.
 

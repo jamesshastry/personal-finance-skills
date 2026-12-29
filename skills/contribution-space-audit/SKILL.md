@@ -55,6 +55,29 @@ to be. A 401(k) balance does not count; an IRA balance does. The report raises
 this on every backdoor contribution, because the balance that ruins it is
 frequently one somebody forgot they had.
 
+## Timing, for a household that can't predict its year
+
+Don't tell a household with variable pay and a pending house purchase to fund
+IRAs in January for the year ahead. A prior-year contribution can land any time
+before the April deadline, so funding each January for the year just ended lets
+the household decide once bonus, equity, spending, and the house picture are
+known. The contribution belongs to the earlier year and the conversion to the
+current one, which needs care on Form 8606.
+
+Converting promptly matters more than contributing early. Nondeductible
+contributions left sitting for years earn returns that become taxable on
+conversion, while an immediate conversion makes those returns tax-free. The
+unconverted traditional IRA is usually the worst home for the money: the
+contribution was after-tax, the earnings come out at ordinary rates, and there's
+no step-up in basis, no loss harvesting, and no escape from required
+distributions. A taxable brokerage beats it at most retirement rates.
+
+File Form 8606 for each person every year, and don't trust the last filed form
+for prior basis. Preparers routinely drop it. Reconstruct basis from the
+contribution history, including contributions first paid to a Roth IRA and later
+recharacterized, whose principal becomes traditional basis while the earnings
+don't.
+
 ## Also checked
 
 Compensation above the §401(a)(17) cap, which limits the pay figure that plan

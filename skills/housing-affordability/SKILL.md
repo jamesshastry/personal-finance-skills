@@ -53,6 +53,29 @@ become closing cash. The sale replaces an asset; it does not create wealth.
 Missing basis, holding period, losses, account debt, or tax rates blocks the
 liquidation calculation.
 
+## Borrowing the down payment
+
+Price a side loan by its repayment, not by its rate. A 401(k) loan repaid over
+five years usually costs several times more each year than the mortgage payment
+it replaces, because the mortgage spreads the same principal over thirty. Where
+the ceiling comes from monthly cash flow, that loan therefore lowers the price a
+household can afford while appearing to help with the down payment. A longer
+principal-residence term softens the payment without touching the second
+problem: the balance comes due if employment ends, so the tax bill arrives with
+the layoff.
+
+A portfolio credit line behaves differently. It may charge less than the
+mortgage and require no principal repayment, which makes it a reasonable bridge
+for a few months. Size the margin call instead of fearing it: at a modest loan
+against a diversified account, breaching maintenance takes a severe crash, and
+the report should state the decline required. Then name the qualifications. The
+broker's requirement may be stricter for concentrated holdings, the rate floats
+while the mortgage rate is fixed, the lender will document the debt, and
+interest on a loan that isn't secured by the home isn't deductible.
+
+Neither loan is a reserve. A margin line shrinks exactly when markets fall, and a
+plan loan becomes due exactly when income stops.
+
 ## Phases
 
 Treat current renting, tenant operation, owner occupancy, and land carry as

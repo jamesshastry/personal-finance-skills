@@ -69,7 +69,9 @@ account numbers the same way.
 Keep one copy of each document. When a newer statement, screen, or export for
 an account arrives, move the older file it replaces to
 `inputs/archive/<category>/` rather than deleting it, so each category holds
-only the latest source for that account. Contracts, deeds, receipts, letters,
+only the latest source for that account. Corrected tax forms follow the project's retention policy: some households
+keep only the latest correction, while an amended return may need the form
+that was originally filed from. Contracts, deeds, receipts, letters,
 claim statements, and tax forms or transaction history for another year stay
 where they are, because a newer file does not replace them. See the
 `document-intake` skill for the full workflow.

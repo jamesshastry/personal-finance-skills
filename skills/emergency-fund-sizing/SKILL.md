@@ -65,6 +65,24 @@ Don't size the target on trimmed spending. A crisis is a bad time to be
 discovering which costs are actually fixed, and the difference between "we'll
 cut back" and having cut back is most of the failure.
 
+## Cash with a job, and cash without one
+
+The household that keeps house money in low-interest instruments for years
+usually hasn't named the target. State it as a number: the down payment and
+closing costs, plus a stated number of months of total owner expenses held in
+cash, with the rest of the reserve allowed to stay invested. Everything above
+that number has no job and should be invested as it arrives.
+
+Splitting a reserve that runs well past this skill's target can be deliberate.
+The emergency target itself stays in cash equivalents, for the reason above.
+Reserves a housing plan requires beyond that target are a different layer, and
+a household may reasonably leave the later months invested, since it only
+reaches them in a genuinely long emergency. Don't let the second layer excuse
+an underfunded first one.
+
+Borrowing capacity doesn't count toward the target. A credit line and a plan
+loan both contract in the emergency itself.
+
 ## Closing
 
 1. **Months held versus months targeted** — the one comparison.
